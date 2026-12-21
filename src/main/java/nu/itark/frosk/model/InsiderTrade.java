@@ -54,4 +54,16 @@ public class InsiderTrade {
 
     @Column(name = "currency")
     private String currency;
+
+    /** ISIN from FI's register; used to map the trade to a security. */
+    @Column(name = "isin")
+    private String isin;
+
+    /** "Befattning" (role), e.g. VD, CFO, board member. */
+    @Column(name = "position_title", length = 255)
+    private String positionTitle;
+
+    /** "Närstående" = Ja when the trade was made by a closely associated person. */
+    @Column(name = "closely_associated")
+    private Boolean closelyAssociated;
 }

@@ -132,6 +132,7 @@ public class CryptoNightReversionIntradayStrategy extends AbstractStrategy
         setIndicatorValues(vwap, "utcDayVwap");
         setIndicatorValues(rsi, "rsi" + rsiPeriod);
         setIndicatorValues(relVol, "relVol");
+        setIndicatorValues(vwapStretched, "vwapLimit");
 
         // ── Entry ─────────────────────────────────────────────────────────
         Rule inNightWindow = new TimeWindowRule(series, startHourUtc, endHourUtc);

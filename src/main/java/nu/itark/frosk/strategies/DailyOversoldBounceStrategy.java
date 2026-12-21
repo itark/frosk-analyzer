@@ -1,5 +1,6 @@
 package nu.itark.frosk.strategies;
 
+import nu.itark.frosk.strategies.indicators.RelativeVolumeIndicator;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import nu.itark.frosk.service.HedgeIndexService;
 import nu.itark.frosk.strategies.rules.HedgeIndexRiskOffRule;
@@ -12,6 +13,7 @@ import org.ta4j.core.indicators.bollinger.BollingerBandsLowerIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsMiddleIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.PreviousValueIndicator;
 import org.ta4j.core.indicators.helpers.LowestValueIndicator;
 import org.ta4j.core.indicators.helpers.VolumeIndicator;
 import org.ta4j.core.indicators.helpers.TransformIndicator;
@@ -64,15 +66,19 @@ public class DailyOversoldBounceStrategy extends AbstractStrategy implements IIn
         // RSI(14)
         RSIIndicator rsi14 = new RSIIndicator(closePrice, 14);
         setIndicatorValues(rsi14, "rsi14");
+        setHedgeScoreValues(series, hedgeIndexService);
+        setIndicatorValues(new RelativeVolumeIndicator(series, 20), "relVolume");
 
         // Bollinger Band lower (20-bar SMA - 2σ)
         BollingerBandsMiddleIndicator bbMiddle = new BollingerBandsMiddleIndicator(sma20);
         StandardDeviationIndicator stdDev20 = new StandardDeviationIndicator(closePrice, 20);
         BollingerBandsLowerIndicator lowerBB = new BollingerBandsLowerIndicator(bbMiddle, stdDev20);
+        setIndicatorValues(lowerBB, "bbLower");
 
         // 52-week low × 1.10 — filters out stocks near multi-year lows (value traps)
         LowestValueIndicator low52w = new LowestValueIndicator(closePrice, 252);
         TransformIndicator low52wFloor = TransformIndicator.multiply(low52w, 1.10);
+        setIndicatorValues(low52wFloor, "low52wLimit");
 
         // Volume confirmation: volume > 1.2× 20-bar average (selling exhaustion)
         VolumeIndicator volume = new VolumeIndicator(series);
@@ -80,7 +86,9 @@ public class DailyOversoldBounceStrategy extends AbstractStrategy implements IIn
         TransformIndicator volThreshold = TransformIndicator.multiply(smaVolume20, 1.2);
 
         // Stop-loss level: lowest low of prior 3 bars
-        LowestValueIndicator stopLevel = new LowestValueIndicator(lowPrice, 3);
+        // Only the bars BEFORE this one: a close can never be below its own bar's low
+        PreviousValueIndicator stopLevel = new PreviousValueIndicator(new LowestValueIndicator(lowPrice, 3));
+        setIndicatorValues(stopLevel, "stopLevel");
 
         // Entry: uptrend AND RSI < 30 AND below lower BB AND above 52w floor AND volume confirmation
         Rule uptrend       = new OverIndicatorRule(closePrice, sma200);

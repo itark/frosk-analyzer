@@ -1,5 +1,6 @@
 package nu.itark.frosk.strategies;
 
+import nu.itark.frosk.service.HedgeIndexService;
 import lombok.RequiredArgsConstructor;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import nu.itark.frosk.strategies.hedge.*;
@@ -24,6 +25,7 @@ import java.util.List;
 public class HighLanderStrategy extends AbstractStrategy implements IIndicatorValue {
     private final List<StrategyIndicatorValue> indicatorValues = new java.util.ArrayList<>();
     private final HedgeIndexStrategy hedgeIndexStrategy;
+    private final HedgeIndexService hedgeIndexService;
     private final BetaStrategy betaStrategy;
     private final YoYRevenueGrowthStrategy yoYRevenueGrowthStrategy;
     private final PEGRatioStrategy pegRatioStrategy;
@@ -106,6 +108,7 @@ public class HighLanderStrategy extends AbstractStrategy implements IIndicatorVa
         setIndicatorValues(ema50, "ema50");
         SMAIndicator sma200 = new SMAIndicator(closePrice, SMA_LONG);
         setIndicatorValues(sma200, "sma200");
+        setHedgeScoreValues(series, hedgeIndexService);
         Rule priceTrigger = new CrossedUpIndicatorRule(ema20, ema50)
                 .and(new OverIndicatorRule(closePrice, sma200));
 

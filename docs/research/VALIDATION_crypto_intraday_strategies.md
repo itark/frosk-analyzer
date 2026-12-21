@@ -32,8 +32,8 @@ indefinitely. The VWAP breadth gate — rejected, do not implement.
 
 - **30-day in-sample is not evidence.** Every number seen so far (the comparison-report runs during
   implementation) was ≤ 30 days on ≤ 10 coins and is treated as noise.
-- **Net of fees.** Decisions use net PnL/trade after the Coinbase taker round trip (0.6%×2 = 1.2 pp;
-  the report's `netPnL/tr` column). Gross is reported but never decides.
+- **Net of fees.** Decisions use net PnL/trade after the Coinbase taker round trip (0.1%×2 = 0.20 pp;
+  the report's `netPnL/tr` column; originally written as 0.6%×2 = 1.2 pp, corrected 2026-12-23, see §8). Gross is reported but never decides.
 - **Out-of-sample required.** A strategy is judged on a test period it was never tuned on
   (walk-forward, §3A), not on the full pooled window.
 - **No tuning to rescue.** Thresholds here are not adjusted after an outcome. A failing strategy is
@@ -48,6 +48,9 @@ Do not read decision results before BOTH hold:
 1. **Calendar time:** ≥ 90 days of forward paper running. The clock starts at the restart that first
    deployed all 8 strategies into the live crypto process — **2026-11-03**, not the implementation date
    2026-10-26 — so earliest read **~2027-02-01**.
+   Exception (2026-12-23, §8): for EmaAdxTrend, TimeOfDay and VolRegime the clock restarts at the first
+   restart of the crypto process that includes the regime-cache fix. Restart date: **TBD — fill in**;
+   earliest read = that date + 90 days.
 2. **Sample:** ≥ 100 closed paper round trips for the strategy under test, OR an explicit waiver
    logged in §8 for a strategy that is structurally gated and cannot reach 100 (precedent: the
    regime-gated Kraken short strategies — see [[kraken-futures-profile]]). StatArb (BTC-only) and the
@@ -90,7 +93,7 @@ Only then is the ensemble's go/no-go trustworthy.
 A strategy **passes to extended paper** only if ALL hold on the §3A **test** period (primary) and are
 not contradicted by §3B (forward paper):
 
-1. Net/trade > 0 after the 1.2 pp taker round trip.
+1. Net/trade > 0 after the 0.20 pp taker round trip (originally 1.2 pp, corrected 2026-12-23, see §8).
 2. Net/trade > 0 in **both** halves of the test period (same sign).
 3. ≥ 100 test-period trades, or a §2 waiver.
 4. No single ticker > 25% of the strategy's trades.
@@ -136,6 +139,7 @@ synced series by date in a throwaway copy of the IT (do not change production co
 ## 7. Schedule / cadence
 
 - **~2027-02-01** (gate): first full decision run — tracks A, B, C — then apply §4 per strategy.
+  Not for EmaAdxTrend, TimeOfDay and VolRegime: their gate is 90 days after the restart in §2.
 - Until then: leave everything ON in paper, accumulating forward data. Do not read PnL into decisions.
 - After the first run: re-run A + C **quarterly** on each surviving strategy; promote to a live
   pre-registration only after the ≥ 300-forward-trade paper/SHADOW period.
@@ -144,4 +148,5 @@ synced series by date in a throwaway copy of the IT (do not change production co
 
 | Date | Strategy | Section | Change / outcome | Reason |
 |---|---|---|---|---|
-| — | — | — | (none yet) | — |
+| 2026-12-23 | All 8 | §1, §4.1 | **Deviation:** round-trip fee corrected from 1.2 pp to 0.20 pp. `StrategyComparisonReportIT` now takes it from `TransactionFeeService` instead of a constant. | 1.2 pp was the wrong fee tier; the account pays 0.1%/leg (`trading.fee.roundtrip.pct=0.002`), which is also what the paper ledger charges. This makes criterion 1 easier to pass. Decided by Fredrik before the §2 gate, with no §3 decision run logged. |
+| 2026-12-23 | EmaAdxTrend, TimeOfDay, VolRegime | §2, §3B | **Data defect:** the BTC macro regime was cached at process start and never refreshed after the nightly price sync. Confirmed for the process started 2026-12-14 (frozen at RISK-OFF); earlier processes ran the same code. Fixed 2026-12-23, effective from the next restart of the crypto process. | Forward paper entries before that restart were gated on a stale regime. **Decision (Fredrik, 2026-12-23):** the 90-day clock for these three restarts at that restart (§2), so their gate window, including §3B, holds only trades from then on. |

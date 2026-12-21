@@ -1,5 +1,7 @@
 package nu.itark.frosk.strategies;
 
+import java.util.stream.Collectors;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import nu.itark.frosk.strategies.rules.CountSatisfiedRule;
@@ -115,6 +117,10 @@ public class CryptoEnsembleIntradayStrategy extends AbstractStrategy
         Strategy vwapStrat = vwap.buildStrategy(series);
         Strategy sweepStrat = liquiditySweep.buildStrategy(series);
         Strategy nightStrat = nightReversion.buildStrategy(series);
+        // The votes are cast by these three, so their indicators are what explains a trade here.
+        addMissingIndicators(vwap.getIndicatorValues());
+        addMissingIndicators(liquiditySweep.getIndicatorValues());
+        addMissingIndicators(nightReversion.getIndicatorValues());
 
         // ── Entry: >= voteThreshold of the three entered within recencyBars ─
         Rule entryVote = new CountSatisfiedRule(voteThreshold,
@@ -132,6 +138,13 @@ public class CryptoEnsembleIntradayStrategy extends AbstractStrategy
         Rule exitRule = exitVote.or(stopLoss).or(timeExit);
 
         return new BaseStrategy(this.getClass().getSimpleName(), entryVote, exitRule);
+    }
+
+    /** Several voters register the same series (close, VWAP, RSI): the first one wins. */
+    private void addMissingIndicators(List<StrategyIndicatorValue> values) {
+        Set<String> present = indicatorValues.stream()
+                .map(StrategyIndicatorValue::getIndicator).collect(Collectors.toSet());
+        values.stream().filter(iv -> !present.contains(iv.getIndicator())).forEach(indicatorValues::add);
     }
 
     @Override

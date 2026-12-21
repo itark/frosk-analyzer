@@ -1,5 +1,8 @@
 package nu.itark.frosk.strategies;
 
+import java.time.ZonedDateTime;
+import org.ta4j.core.BarSeries;
+import nu.itark.frosk.service.HedgeIndexService;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import org.ta4j.core.indicators.*;
 import org.ta4j.core.indicators.adx.ADXIndicator;
@@ -117,14 +120,21 @@ public interface IIndicatorValue {
 		StrategyIndicatorValue iv = null;
 		for (int i = 0; i < indicator.getBarSeries().getBarCount(); i++) {
 			Date date = Date.from(indicator.getBarSeries().getBar(i).getEndTime().toInstant());
-			if (indicator.getValue(i).isNaN()) continue;
+			// Not just NaN: BigDecimal.valueOf throws on an infinite value, which would abort the strategy run.
+			if (!Double.isFinite(indicator.getValue(i).doubleValue())) continue;
 			BigDecimal value = BigDecimal.valueOf(indicator.getValue(i).doubleValue());
 			iv = new StrategyIndicatorValue(date,value, name);
 			getIndicatorValues().add(iv);
 		}
 	}
 
-
-
+	/** HedgeIndex score per bar (0 = full risk-on), the value the HedgeIndex entry and exit rules compare. */
+	default void setHedgeScoreValues(BarSeries series, HedgeIndexService hedgeIndexService) {
+		for (int i = series.getBeginIndex(); i <= series.getEndIndex(); i++) {
+			ZonedDateTime endTime = series.getBar(i).getEndTime();
+			getIndicatorValues().add(new StrategyIndicatorValue(Date.from(endTime.toInstant()),
+					BigDecimal.valueOf(hedgeIndexService.getScoreForDay(endTime)), "hedgeScore"));
+		}
+	}
 
 }

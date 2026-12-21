@@ -1,5 +1,6 @@
 package nu.itark.frosk.strategies;
 
+import nu.itark.frosk.strategies.indicators.RelativeVolumeIndicator;
 import lombok.extern.slf4j.Slf4j;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import nu.itark.frosk.strategies.indicators.BollingerBandWidthPercentileIndicator;
@@ -122,6 +123,7 @@ public class CryptoBollingerSqueezeIntradayStrategy extends AbstractStrategy
         setIndicatorValues(upper, "bbUpper");
         setIndicatorValues(lower, "bbLower");
         setIndicatorValues(bbwPct, "bbwPct");
+        setIndicatorValues(new RelativeVolumeIndicator(series, volumeSmaPeriod), "relVolume");
 
         // ── Entry ─────────────────────────────────────────────────────────
         Rule squeeze = new UnderIndicatorRule(bbwPct, DoubleNum.valueOf(squeezePct));

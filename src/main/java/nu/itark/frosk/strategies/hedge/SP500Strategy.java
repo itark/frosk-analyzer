@@ -38,6 +38,8 @@ public class SP500Strategy implements IIndicatorValue {
         BarSeries barSeries = barSeriesService.getDataSet("^GSPC", false, false);
         ClosePriceIndicator closePriceIndicator = new ClosePriceIndicator(barSeries);
         SMAIndicator longSma = new SMAIndicator(closePriceIndicator, 200);
+        indicatorValues.clear();
+        setIndicatorValues(longSma, "sma200");
         // Convention (see VIXStrategy/GoldStrategy): BaseStrategy(name, lowRiskRule, riskRule).
         // Entry (BUY) = risk-ON/low-risk condition; exit (SELL) = risk-OFF condition —
         // HedgeIndexService maps SELL -> risk=TRUE. "S&P below its 200-day MA" is the

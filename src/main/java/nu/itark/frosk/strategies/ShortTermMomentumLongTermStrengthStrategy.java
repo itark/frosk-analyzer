@@ -95,6 +95,7 @@ public class ShortTermMomentumLongTermStrengthStrategy extends AbstractStrategy 
         setIndicatorValues(sma100, "sma100");
         ADXIndicator adx = new ADXIndicator(series, ADX_PERIOD);
         setIndicatorValues(adx, "adx14");
+        setHedgeScoreValues(series, hedgeIndexService);
 
         // Entry Rules
         Rule freshCross = new CrossedUpIndicatorRule(sma10, sma20);

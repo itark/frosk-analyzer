@@ -32,6 +32,15 @@ public class PaperCoinbaseOrderDispatcher implements CoinbaseOrderDispatcher {
             case "BUY"  -> paperTradingService.dispatchBuy(order.strategyName(), order.ticker(),
                     order.closePrice(), order.strength(), mode.name());
             case "SELL" -> paperTradingService.dispatchSell(order.strategyName(), order.ticker(), order.closePrice());
+            // SHRT/COVR from CryptoShort/CryptoEMACrossShort: Coinbase is long-only, so these
+            // are intentionally not paper-filled here (no broker to execute against — see
+            // application-crypto.properties). The signal itself is still recorded in
+            // intraday_signal upstream, which is what "keep the signals visible" (2026-08-28)
+            // actually relies on, so this is routine, not an error — downgraded from WARN to
+            // DEBUG 2026-12-21 to stop ~750 WARN lines/week for expected, by-design no-ops.
+            case "SHRT", "COVR" -> log.debug("PaperCoinbaseOrderDispatcher: {} signal for {} not paper-filled " +
+                    "(Coinbase is long-only; signal already recorded in intraday_signal)",
+                    order.signalType(), order.ticker());
             default     -> log.warn("PaperCoinbaseOrderDispatcher: unknown signal type '{}'", order.signalType());
         }
     }

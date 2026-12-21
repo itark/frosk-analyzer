@@ -49,6 +49,22 @@ public class COINBASEDataManager {
     private static final List<String> SYNCED_QUOTE_CURRENCIES = List.of("EUR", "USD", "USDC");
 
     /**
+     * Coinbase products that 400 on the daily candle endpoint every single day
+     * (delisted, renamed, or never actually listed) — skipped here rather than
+     * retried, to stop ~23 wasted calls + an ERROR log line per sync. Compiled
+     * 2026-12-21 from a week of {@code COINBASEDataManager} logs where each of
+     * these failed with HTTP 400 on every daily run; BTC-EUR and other live
+     * products that occasionally hit a transient "Connection reset" are NOT
+     * in this list — only ones that failed on every attempt belong here.
+     */
+    private static final Set<String> DELISTED_PRODUCTS = Set.of(
+            "ACX-USD", "ANKR-EUR", "APE-EUR", "BADGER-USD", "BAL-USD", "BLAST-USD",
+            "FIS-USD", "FORTH-USD", "IDEX-USD", "IOTX-USD", "IP-USD", "LRC-USD",
+            "MINA-EUR", "NEON-USD", "OMNI-USD", "PIRATE-USD", "PYR-USD", "STG-USD",
+            "STORJ-USD", "SYND-USD", "TNSR-USD", "VELO-USD", "ZETACHAIN-USD"
+    );
+
+    /**
      * Download prices and insert into database.
      */
     public void syncronize() {
@@ -162,6 +178,9 @@ public class COINBASEDataManager {
         Security security = null;
         while (securityIterator.hasNext()) {
             security = securityIterator.next();
+            if (DELISTED_PRODUCTS.contains(security.getName())) {
+                continue; // known-dead product — see DELISTED_PRODUCTS javadoc
+            }
             Instant startTime = DateTimeManager.truncatedToDays(Instant.now());
             SecurityPrice topSp = securityPriceRepository.findTopBySecurityIdOrderByTimestampDesc(security.getId());
             if (Objects.nonNull(topSp)) {

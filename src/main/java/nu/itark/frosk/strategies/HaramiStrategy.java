@@ -66,6 +66,7 @@ public class HaramiStrategy extends AbstractStrategy implements IIndicatorValue 
         OpenPriceIndicator openPrice = new OpenPriceIndicator(barSeries);
         BullishHaramiIndicator  bullish = new BullishHaramiIndicator(series);
         ChopIndicator chopIndicator = new ChopIndicator(series, 14, 100);
+        setIndicatorValues(chopIndicator, "chop");
         Rule entryRule = new BooleanIndicatorRule(bullish)
                 .and(new UnderIndicatorRule(chopIndicator, series.numOf(38.2)));
              //   .and(new IsRisingRule(openPrice, 1));

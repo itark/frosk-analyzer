@@ -102,9 +102,11 @@ public class SwedishLongTermMomentumStrategy extends AbstractStrategy implements
         setIndicatorValues(sma50, "sma50");
         SMAIndicator sma200 = new SMAIndicator(close, 200);
         setIndicatorValues(sma200, "sma200");
+        setHedgeScoreValues(series, hedgeIndexService);
 
         // Relative strength vs ^OMX (3 months = 63 trading days)
         ROCIndicator stockRoc3m = new ROCIndicator(close, 63);
+        setIndicatorValues(stockRoc3m, "roc3m");
 
         // OMX 3-month ROC via date-based lookup on the executor's series
         CachedIndicator<Num> omxRoc3m = new CachedIndicator<>(series) {
@@ -125,6 +127,7 @@ public class SwedishLongTermMomentumStrategy extends AbstractStrategy implements
             @Override
             public int getUnstableBars() { return 63; }
         };
+        setIndicatorValues(omxRoc3m, "omxRoc3m");
 
         // Low volatility factor: annualized stddev of daily returns.
         // Must be computed on returns, not price levels — the stddev of the
@@ -144,6 +147,7 @@ public class SwedishLongTermMomentumStrategy extends AbstractStrategy implements
             @Override
             public int getUnstableBars() { return 252; }
         };
+        setIndicatorValues(annualizedVol, "annualizedVol");
 
         // Fundamental gates (use original series name = security id for DB lookup)
         Double peg  = getPEGRatio(series.getName());

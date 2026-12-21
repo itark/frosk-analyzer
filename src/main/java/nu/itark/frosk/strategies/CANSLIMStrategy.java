@@ -3,11 +3,13 @@ package nu.itark.frosk.strategies;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nu.itark.frosk.model.StrategyIndicatorValue;
+import nu.itark.frosk.service.HedgeIndexService;
 import nu.itark.frosk.strategies.hedge.GoldenCrossRelativeStrengthStrategy;
 import nu.itark.frosk.strategies.hedge.HedgeIndexStrategy;
 import nu.itark.frosk.strategies.hedge.YoYRevenueGrowthStrategy;
 import nu.itark.frosk.strategies.indicators.HighestValueIndicator;
 import nu.itark.frosk.strategies.indicators.MultipliedIndicator;
+import nu.itark.frosk.strategies.indicators.RelativeVolumeIndicator;
 import nu.itark.frosk.strategies.rules.StopLossRule;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -47,6 +49,7 @@ public class CANSLIMStrategy extends AbstractStrategy implements IIndicatorValue
     private final HedgeIndexStrategy hedgeIndexStrategy;
     private final GoldenCrossRelativeStrengthStrategy goldenCrossRelativeStrengthStrategy;
     private final YoYRevenueGrowthStrategy yoYRevenueGrowthStrategy;
+    private final HedgeIndexService hedgeIndexService;
 
     @Value("${frosk.canslim.stoploss.percent:15.0}")
     private double stopLossPercent;
@@ -94,13 +97,14 @@ public class CANSLIMStrategy extends AbstractStrategy implements IIndicatorValue
         SMAIndicator sma50  = new SMAIndicator(closePrice, 50);
         SMAIndicator sma200 = new SMAIndicator(closePrice, 200);
 
-        setIndicatorValues(closePrice, "close");
+        // Chart overlays for frosk-dashboard (indicatorConfig.js). No "close": the candles show it.
         setIndicatorValues(sma50, "sma50");
         setIndicatorValues(sma200, "sma200");
 
         // --- M: Market Direction — HedgeIndex must be risk-on ---
         Strategy hedgeStrategy = hedgeIndexStrategy.buildStrategy(series);
         Rule marketDirectionRule = hedgeStrategy.getEntryRule();
+        setHedgeScoreValues(series, hedgeIndexService);
 
         // --- L: Leader — price > SMA50 > SMA200 with confirmed Golden Cross ---
         Strategy goldenCrossStrategy = goldenCrossRelativeStrengthStrategy.buildStrictGoldenCrossStrategy(series);
@@ -133,11 +137,15 @@ public class CANSLIMStrategy extends AbstractStrategy implements IIndicatorValue
         SMAIndicator avgVolume = new SMAIndicator(volume, VOLUME_SMA_PERIOD);
         MultipliedIndicator volumeThreshold = new MultipliedIndicator(avgVolume, series.numOf(volumeMultiplier));
         Rule volumeSurgeRule = new OverIndicatorRule(volume, volumeThreshold);
+        // The ratio, not raw volume or its SMA: share volumes overflow
+        // strat_indicator_value.value_ (NUMERIC(12,6)), see NewsBreakoutStrategy.
+        setIndicatorValues(new RelativeVolumeIndicator(series, VOLUME_SMA_PERIOD), "relVolume");
 
         // --- N: New / Price Leadership — close > fiftyTwoWeekThreshold × 52-week high ---
         HighestValueIndicator fiftyTwoWeekHigh = new HighestValueIndicator(closePrice, FIFTY_TWO_WEEK_BARS);
         MultipliedIndicator highThreshold = new MultipliedIndicator(fiftyTwoWeekHigh, series.numOf(fiftyTwoWeekThreshold));
         Rule nearNewHighRule = new OverIndicatorRule(closePrice, highThreshold);
+        setIndicatorValues(highThreshold, "high52wLimit");
 
         // --- Liquidity gate: the position must be fillable at all ---
         // Not one of O'Neil's criteria — a tradability precondition. Without it the

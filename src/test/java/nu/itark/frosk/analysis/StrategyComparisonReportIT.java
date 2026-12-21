@@ -65,9 +65,6 @@ public class StrategyComparisonReportIT extends BaseIntegrationTest {
     /** Round-trip fee drag (2 trades) in percent, for the intraday net column. */
     private static final double INTRADAY_ROUND_TRIP_FEE_PCT = 0.06;
 
-    /** Coinbase taker round-trip (2 × 0.6%) in percent. */
-    private static final double CRYPTO_ROUND_TRIP_FEE_PCT = 1.2;
-
     @Autowired
     BarSeriesService barSeriesService;
 
@@ -76,6 +73,9 @@ public class StrategyComparisonReportIT extends BaseIntegrationTest {
 
     @Autowired
     HedgeIndexService hedgeIndexService;
+
+    @Autowired
+    nu.itark.frosk.service.TransactionFeeService transactionFeeService;
 
     // Only the intraday/crypto report methods use these, and their impls are @Profile-gated
     // (crypto / kraken-futures). required=false lets dailyReport run under the plain `test`
@@ -127,9 +127,11 @@ public class StrategyComparisonReportIT extends BaseIntegrationTest {
         assertFalse(seriesMap.isEmpty(), "No crypto intraday series — Coinbase sync failed?");
         List<BarSeries> seriesList = new ArrayList<>(seriesMap.values());
         List<String> strategies = configuredStrategies(CRYPTO_INTRADAY_STRATEGIES);
-        System.out.println("\n=== CRYPTO INTRADAY STRATEGY REPORT (" + seriesList.size()
-                + " products, 15m bars, taker fee 0.6%/trade) ===");
-        printReport(runAll(strategies, seriesList), CRYPTO_ROUND_TRIP_FEE_PCT);
+        // Same fee source as the backtest itself, so the net column cannot drift from the account's tier
+        double roundTripFeePct = transactionFeeService.resolveRoundTripPercent(CRYPTO_INTRADAY_STRATEGIES.get(0));
+        System.out.println(String.format("%n=== CRYPTO INTRADAY STRATEGY REPORT (%d products, 15m bars, taker round trip %.2f%%) ===",
+                seriesList.size(), roundTripFeePct));
+        printReport(runAll(strategies, seriesList), roundTripFeePct);
     }
 
     private void seedCryptoSecuritiesIfMissing() {

@@ -22,6 +22,7 @@
  */
 package nu.itark.frosk.strategies;
 
+import org.ta4j.core.indicators.ParabolicSarIndicator;
 import lombok.Builder;
 import lombok.Data;
 import nu.itark.frosk.model.StrategyIndicatorValue;
@@ -64,6 +65,8 @@ public class EngulfingStrategy extends AbstractStrategy implements IIndicatorVal
 
         BullishEngulfingIndicator  bullish = new BullishEngulfingIndicator(series);
         ChopIndicator chopIndicator = new ChopIndicator(series, 14, 100);
+        setIndicatorValues(chopIndicator, "chop");
+        setIndicatorValues(new ParabolicSarIndicator(series), "pSar");
         Rule entryRule = new BooleanIndicatorRule(bullish)
                 .and(new UnderIndicatorRule(chopIndicator, series.numOf(38.2)));
         //   .and(new IsRisingRule(openPrice, 1));

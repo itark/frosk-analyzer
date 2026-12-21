@@ -43,6 +43,9 @@ public class SecurityMetaDataManager {
     @Autowired
     StrategiesMap strategiesMap;
 
+    @Autowired
+    ChartIndicatorService chartIndicatorService;
+
     @Value("${frosk.database.only:YAHOO}")
     private String databaseOnly;
 
@@ -206,7 +209,12 @@ public class SecurityMetaDataManager {
         dto.setNumberofTrades(fs.getNumberofTrades());
 
         if (includeIndicatorValues) {
-            fs.getIndicatorValues().forEach(siv -> {
+            Collection<StrategyIndicatorValue> values = fs.getIndicatorValues();
+            if (values == null || values.isEmpty()) {
+                // Only allowlisted strategies store their values, see StrategyExecutor.
+                values = chartIndicatorService.compute(fs.getName(), fs.getSecurityName());
+            }
+            values.forEach(siv -> {
                 indicatorValues.add(new IndicatorValueDTO(siv.getDate(), siv.getValue(), siv.getIndicator(), isIntraday));
             });
             dto.setIndicatorValues(indicatorValues);

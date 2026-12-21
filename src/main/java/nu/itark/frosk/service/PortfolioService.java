@@ -160,7 +160,7 @@ public class PortfolioService {
         List<FeaturedStrategy> openStrategies = Stream.concat(otherPositions.stream(), topNSlms.stream())
                 .collect(Collectors.toList());
         log.info("Portfolio: {} positions total (quality gate: sqn>={}, winRate>={}; other cap: {} [base={}]; " +
-                        "SLMS after sector cap: {}, after tieredTopN={} [base={}]; hedgeScore={})",
+                        "SLMS after sector cap: {}, after tieredTopN={} [effectiveCap={}, base={}]; hedgeScore={})",
                 openStrategies.size(), portfolioMinSqn, portfolioMinWinRate, effectiveOtherTopN, otherTopN,
                 cappedSlms.size(), topNSlms.size(), effectiveTopN, slmsTopN, hedgeScore);
 

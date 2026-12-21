@@ -46,17 +46,28 @@ public class DataController {
 
     /**
      * Strategies still accumulating forward data for a pre-registered test (see
-     * {@code ~/itark/PREREG_*.md}) and not yet validated. Shown on
+     * {@code ~/itark/PREREG_*.md} and
+     * {@code docs/research/VALIDATION_crypto_intraday_strategies.md}) and not yet
+     * validated. Shown on
      * /intraday/pnl, /intradayTodaySignals and /intradayOpenPositions with
      * {@code preRegistrationPending=true} rather than hidden — an explicit,
      * owner-acknowledged choice to accept the peeking risk the pre-registration
      * warns against, in exchange for visibility. The frontend is responsible for
-     * flagging these rows; this list is not a filter. Public so the Kraken
-     * strategy lifecycle can refuse to promote these to real money.
+     * flagging these rows; this list is not a filter. Public so the Coinbase and
+     * Kraken strategy lifecycles can refuse to promote these to real money.
      */
     public static final Set<String> PRE_REGISTRATION_PENDING_STRATEGIES = Set.of(
             "CryptoLiquiditySweepIntradayStrategy",
-            "OrderFlowImbalanceStrategy"
+            "OrderFlowImbalanceStrategy",
+            // The 8 under VALIDATION_crypto_intraday_strategies.md — remove only after a logged pass
+            "CryptoEmaAdxTrendIntradayStrategy",
+            "CryptoTimeOfDayIntradayStrategy",
+            "CryptoBollingerSqueezeIntradayStrategy",
+            "CryptoBtcEthStatArbIntradayStrategy",
+            "CryptoVolRegimeMomentumIntradayStrategy",
+            "CryptoNightReversionIntradayStrategy",
+            "CryptoMomentumSpilloverIntradayStrategy",
+            "CryptoEnsembleIntradayStrategy"
     );
 
     /** Resolves the per-trade fee by strategy — equity intraday vs Coinbase taker. */
@@ -128,6 +139,9 @@ public class DataController {
 
     @Autowired
     nu.itark.frosk.service.InsiderConvictionService insiderConvictionService;
+
+    @Autowired
+    nu.itark.frosk.repo.InsiderTradeRepository insiderTradeRepository;
 
     @Autowired
     nu.itark.frosk.service.IntradayStrategyRunner intradayStrategyRunner;
@@ -666,6 +680,56 @@ public class DataController {
     public String syncInsiderTrades() {
         log.info("POST /insider/sync");
         return "saved " + insiderConvictionService.sync() + " insider trades";
+    }
+
+    /**
+     * Read-only list of insider trades by publication date (consumer: PREREG_insider_buys event study).
+     * @Example GET /insider/trades?from=2023-03-01&to=2026-12-11&type=BUY
+     */
+    @GetMapping(value = "/insider/trades")
+    public java.util.List<java.util.Map<String, Object>> getInsiderTrades(@RequestParam String from, @RequestParam String to,
+                                                                       @RequestParam(defaultValue = "BUY") String type) {
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        java.util.Date f = java.util.Date.from(java.time.LocalDate.parse(from).atStartOfDay(z).toInstant());
+        java.util.Date t = java.util.Date.from(java.time.LocalDate.parse(to).plusDays(1).atStartOfDay(z).toInstant());
+        java.util.List<nu.itark.frosk.model.InsiderTrade> rows =
+                insiderTradeRepository.findByTransactionTypeAndPublicationDateBetweenOrderByPublicationDate(type, f, t);
+        log.info("GET /insider/trades {}..{} type={}: {} rows", from, to, type, rows.size());
+        java.util.List<java.util.Map<String, Object>> out = new java.util.ArrayList<>(rows.size());
+        for (nu.itark.frosk.model.InsiderTrade r : rows) {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("pub", isoDay(r.getPublicationDate()));
+            m.put("tx", isoDay(r.getTransactionDate()));
+            m.put("issuer", r.getIssuer());
+            m.put("person", r.getPdmrName());
+            m.put("title", r.getPositionTitle());
+            m.put("related", r.getCloselyAssociated());
+            m.put("instrument", r.getInstrumentName());
+            m.put("isin", r.getIsin());
+            m.put("volume", r.getVolume());
+            m.put("price", r.getPrice());
+            m.put("currency", r.getCurrency());
+            out.add(m);
+        }
+        return out;
+    }
+
+    private static String isoDay(java.util.Date d) {
+        if (d == null) return null;
+        if (d instanceof java.sql.Date sd) return sd.toLocalDate().toString();
+        return d.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
+    }
+
+    /**
+     * Backfill FI's insider register by publication date. @Example POST /insider/backfill?from=2023-01-01&to=2026-12-12
+     */
+    @PostMapping(value = "/insider/backfill")
+    public String backfillInsiderTrades(@RequestParam String from, @RequestParam String to) {
+        log.info("POST /insider/backfill from={} to={}", from, to);
+        int saved = insiderConvictionService.backfill(java.time.LocalDate.parse(from), java.time.LocalDate.parse(to));
+        java.util.List<String> failed = insiderConvictionService.lastFailedWindows();
+        return "saved " + saved + " insider trades"
+                + (failed.isEmpty() ? ", all windows fetched" : "; " + failed.size() + " windows failed (FI unreachable) — run again: " + failed);
     }
 
     /**

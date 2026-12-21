@@ -4,22 +4,26 @@
 #
 # Stops and restarts the full frosk stack in order: the two Python forecast
 # microservices (garch :8000, prophet :8001) are checked/started first since
-# equity's entry rules call out to them, then the three Spring Boot processes
-# (equity :8080, crypto :8081, kraken-futures :8082) one at a time — waiting
-# for each one's /actuator/health before starting the next, not in parallel —
-# then frosk-dashboard (:3000).
+# equity's entry rules call out to them, then the two Spring Boot processes
+# (equity :8080, crypto :8081) one at a time — waiting for each one's
+# /actuator/health before starting the next, not in parallel — then
+# frosk-dashboard (:3000).
 #
-# The equity/crypto/kraken-futures java processes are launched from the SAME
+# kraken-futures (:8082) is on hold and is NOT started here. A running instance
+# is still stopped in step 1, since it shares target/classes with the others.
+# Start it by hand with restart-frosk-kraken.command if needed.
+#
+# The equity/crypto java processes are launched from the SAME
 # working directory (this repo), so `mvn spring-boot:run` recompiles into the
-# SAME target/classes for all three. Starting two of them concurrently races
+# SAME target/classes for both. Starting them concurrently races
 # on that shared directory — confirmed in practice: one process reads a
 # half-written .class file mid-recompile and dies with NoClassDefFoundError
 # at startup. Waiting for each health check before launching the next is what
-# avoids that, not a nice-to-have — do not parallelize these three.
+# avoids that, not a nice-to-have — do not parallelize them.
 #
 # Everything is started with nohup + disown and backgrounded (not `exec`),
 # unlike restart-frosk.command's single-instance equity-only script — this
-# one needs to end up with four+ processes running, not hand the terminal to
+# one needs to end up with several processes running, not hand the terminal to
 # one of them.
 # ============================================================================
 
@@ -73,7 +77,7 @@ echo -e "${BOLD}🐸 restart-all — startar om hela frosk-stacken${NC}"
 echo "   $(ts) start"
 
 # ── 1. Stop everything ──────────────────────────────────────────────────────
-step "1/7 Stoppar körande instanser"
+step "1/6 Stoppar körande instanser"
 kill_port "equity"          8080
 kill_port "crypto"          8081
 kill_port "kraken-futures"  8082
@@ -118,7 +122,7 @@ start_python_service() {
     fi
 }
 
-step "2/7 Kontrollerar Python-tjänster (garch :8000, prophet :8001)"
+step "2/6 Kontrollerar Python-tjänster (garch :8000, prophet :8001)"
 start_python_service "frosk-garch-service"   "$GARCH_DIR"   8000
 start_python_service "frosk-prophet-service" "$PROPHET_DIR" 8001
 
@@ -135,7 +139,7 @@ fi
 
 # Starts one Spring Boot profile in the background, waits for its own health
 # check before returning — the caller (below) relies on that to serialize the
-# three mvn invocations and avoid the target/classes race described at the
+# mvn invocations and avoid the target/classes race described at the
 # top of this file.
 start_java_profile() {
     local name="$1" profile="$2" port="$3"
@@ -153,13 +157,12 @@ start_java_profile() {
     fi
 }
 
-# ── 3/4/5. equity → crypto → kraken-futures, strictly sequential ───────────
-start_java_profile "equity"         equity         8080
-start_java_profile "crypto"         crypto         8081
-start_java_profile "kraken-futures" kraken-futures 8082
+# ── 3/4. equity → crypto, strictly sequential (kraken-futures on hold) ──────
+start_java_profile "equity" equity 8080
+start_java_profile "crypto" crypto 8081
 
-# ── 6. frosk-dashboard ───────────────────────────────────────────────────────
-step "6/7 Startar frosk-dashboard (UI)"
+# ── 5. frosk-dashboard ───────────────────────────────────────────────────────
+step "5/6 Startar frosk-dashboard (UI)"
 if [ -d "$DASHBOARD_DIR" ]; then
     (
         cd "$DASHBOARD_DIR" || exit 1
@@ -184,8 +187,8 @@ else
     SUMMARY+=("❌ frosk-dashboard — katalog saknas ($DASHBOARD_DIR)")
 fi
 
-# ── 7. Summary ───────────────────────────────────────────────────────────────
-step "7/7 Sammanfattning"
+# ── 6. Summary ───────────────────────────────────────────────────────────────
+step "6/6 Sammanfattning"
 FAILED=0
 for line in "${SUMMARY[@]}"; do
     echo "   $line"

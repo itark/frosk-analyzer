@@ -115,6 +115,7 @@ public class CryptoEMACrossShortIntradayStrategy extends AbstractStrategy
         // Bar-imbalance confirmation: the entry bar's own (close-open)/(high-low)
         // must be negative too — mirrors the long side's check.
         BarImbalanceIndicator imbalance = new BarImbalanceIndicator(series);
+        setIndicatorValues(imbalance, "barImbalance");
         Rule imbalanceOk = new UnderIndicatorRule(imbalance, DoubleNum.valueOf(0));
 
         Rule entryRule = crossDown.and(rsiBelow).and(regime).and(notEuOpenRally).and(imbalanceOk);

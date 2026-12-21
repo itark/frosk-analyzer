@@ -374,16 +374,27 @@ public class YAHOODataManager {
                     }
                 }
             }
-            beta = extractRaw(moduleStatistics.getBeta());
-            trailingEps = extractRaw(moduleStatistics.getTrailingEps());
-            trailingPe = extractRaw(moduleStatistics.getTrailingPE());
-            if (moduleStatistics.getEnterpriseValue() != null) {
-                FinancialValue enterpriseValue = moduleStatistics.getEnterpriseValue();
-                enterpriseValueRaw  = enterpriseValue.getRaw();
-                enterpriseValueKnown = true;
+            // Guarded 2026-12-21: a failed/404 fetch left moduleStatistics null here,
+            // throwing an NPE on every call (caught below, but logged as a spurious
+            // ERROR on top of the "No statistics" WARN a few lines down).
+            if (moduleStatistics != null) {
+                beta = extractRaw(moduleStatistics.getBeta());
+                trailingEps = extractRaw(moduleStatistics.getTrailingEps());
+                trailingPe = extractRaw(moduleStatistics.getTrailingPE());
+                if (moduleStatistics.getEnterpriseValue() != null) {
+                    FinancialValue enterpriseValue = moduleStatistics.getEnterpriseValue();
+                    enterpriseValueRaw  = enterpriseValue.getRaw();
+                    enterpriseValueKnown = true;
+                }
             }
         } catch (Exception e) {
             log.error("Error in Statistics for:{}, error:{}", security.getName(), e.getMessage());
+        }
+        // A failed fetch carries no information: keep the stored figures and active flag.
+        // Saving zeros would also deactivate the security through its @PreUpdate hook.
+        if (moduleStatistics == null) {
+            log.warn("No statistics for {} — keeping stored figures", security.getName());
+            return;
         }
         // Extract dividend yield from lastDividendValue and trailing price
         double dividendYield = 0.0;
@@ -405,7 +416,9 @@ public class YAHOODataManager {
         security.setForwardEps(forwardEps);
         security.setTrailingPe(trailingPe);
         security.setForwardPe(forwardPe);
-        security.setEnterpriseValue(enterpriseValueRaw);
+        if (enterpriseValueKnown) {
+            security.setEnterpriseValue(enterpriseValueRaw);
+        }
         security.setDividendYield(dividendYield);
 
         // S2 factor inputs — store only when Yahoo actually returned them (null otherwise,
@@ -460,10 +473,11 @@ public class YAHOODataManager {
     }
 
     private void setRecommendationTrend(Security security) {
-        recommendationTrendRepository.deleteBySecurity(security);
         try {
             RecommendationBody moduleRecommendationTrend = yahooFinanceClient.getModuleRecommendationTrend(security.getName());
             if (moduleRecommendationTrend != null && !moduleRecommendationTrend.getTrend().isEmpty()){
+                // Replace only once there is something to replace it with.
+                recommendationTrendRepository.deleteBySecurity(security);
                 moduleRecommendationTrend.getTrend().forEach(trend -> {
                     RecommendationTrend recommendationTrend = RecommendationTrend.builder()
                             .security(security)
@@ -478,7 +492,8 @@ public class YAHOODataManager {
                 });
             }
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            // A failed fetch must not abort the rest of the metadata sync.
+            log.warn("Recommendation trend failed for {}: {}", security.getName(), e.toString());
         }
     }
 

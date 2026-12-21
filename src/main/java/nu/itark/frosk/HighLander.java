@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.concurrent.locks.ReentrantLock;
 
 import nu.itark.frosk.analysis.StrategyAnalysis;
 import nu.itark.frosk.dataset.DataManager;
@@ -123,6 +124,26 @@ public class HighLander {
 
 	@Autowired
 	nu.itark.frosk.service.CryptoIntradayStrategyRunner cryptoIntradayStrategyRunner;
+
+	@Autowired
+	nu.itark.frosk.service.CryptoRegimeService cryptoRegimeService;
+
+	// Guards syncCryptoIntraday() against running twice at once. It's called from two
+	// independent triggers that can legitimately overlap on a restart: the one-time
+	// startup kick (FroskStartupApplicationListener, on the "main" thread) and the
+	// 15-minute cron (Scheduler.cryptoIntradaySync, on a "scheduling-" thread). Both
+	// paths run the SAME per-product strategy beans (vwap/liquiditySweep/nightReversion
+	// inside CryptoEnsembleIntradayStrategy), which hold mutable per-build state
+	// (indicatorValues, barSeries) that is not safe under concurrent buildStrategy()
+	// calls. Added 2026-12-28 after a restart's startup kick collided with the cron and
+	// crashed the whole app with a ConcurrentModificationException in
+	// CryptoEnsembleIntradayStrategy.addMissingIndicators() (previously undetected only
+	// because no earlier restart's startup backfill had run long enough to still be
+	// going when the cron next fired). tryLock (skip, never block) is deliberate: the
+	// cron runs every 15 minutes regardless, so a skipped cycle is harmless and the
+	// next one simply catches up — blocking the scheduler thread instead would just
+	// move the pile-up elsewhere.
+	private final ReentrantLock cryptoIntradaySyncLock = new ReentrantLock();
 
 	/**
 	 * Full setup, addition
@@ -315,10 +336,18 @@ public class HighLander {
 			log.info("syncCryptoIntraday skipped — frosk.run.crypto=false");
 			return;
 		}
-		log.info("syncCryptoIntraday started");
-		cryptoIntradayStrategyRunner.run();
-		portfolioService.buildIntraday();
-		log.info("syncCryptoIntraday completed");
+		if (!cryptoIntradaySyncLock.tryLock()) {
+			log.info("syncCryptoIntraday skipped — already running (startup kick / scheduled cron overlap)");
+			return;
+		}
+		try {
+			log.info("syncCryptoIntraday started");
+			cryptoIntradayStrategyRunner.run();
+			portfolioService.buildIntraday();
+			log.info("syncCryptoIntraday completed");
+		} finally {
+			cryptoIntradaySyncLock.unlock();
+		}
 	}
 
 	/**
@@ -371,6 +400,8 @@ public class HighLander {
 
 	private void addSecurityPricesFromCoinbase() {
 		dataManager.addSecurityPricesIntoDatabase(Database.COINBASE);
+		// The regime is cached per process — without this it stays frozen at the value from startup
+		cryptoRegimeService.clearCache();
 		log.info("addSecurityPricesFromCoinbase executed");
 	}
 

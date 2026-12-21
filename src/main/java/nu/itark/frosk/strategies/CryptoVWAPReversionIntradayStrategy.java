@@ -179,6 +179,7 @@ public class CryptoVWAPReversionIntradayStrategy extends AbstractStrategy
         setIndicatorValues(close, "close");
         setIndicatorValues(vwap, "utcDayVwap");
         setIndicatorValues(rsi, "rsi7");
+        setIndicatorValues(vwapStretched, "vwapLimit");
 
         // ── Entry ─────────────────────────────────────────────────────────
         Rule stretched = new UnderIndicatorRule(close, vwapStretched);
@@ -189,6 +190,7 @@ public class CryptoVWAPReversionIntradayStrategy extends AbstractStrategy
         Rule trendOk;
         if (trendFilterEnabled) {
             SMAIndicator trendSma = new SMAIndicator(close, trendSmaBars);
+            setIndicatorValues(trendSma, "trendSma");
             trendOk = new OverIndicatorRule(trendSma, new PreviousValueIndicator(trendSma, trendSlopeBars));
         } else {
             trendOk = BooleanRule.TRUE;

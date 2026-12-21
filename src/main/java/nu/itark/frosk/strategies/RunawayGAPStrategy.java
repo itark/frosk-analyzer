@@ -22,6 +22,7 @@
  */
 package nu.itark.frosk.strategies;
 
+import org.ta4j.core.indicators.ParabolicSarIndicator;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import nu.itark.frosk.service.HedgeIndexService;
 import nu.itark.frosk.strategies.indicators.RunawayGAPIndicator;
@@ -63,6 +64,8 @@ public class RunawayGAPStrategy extends AbstractStrategy implements IIndicatorVa
         RunawayGAPIndicator runawayGAPIndicator = new RunawayGAPIndicator(series);
 
         setIndicatorValues(closePrice, "close");
+        setIndicatorValues(new ParabolicSarIndicator(series), "pSar");
+        setHedgeScoreValues(series, hedgeIndexService);
 
         Rule gapSignal = new BooleanIndicatorRule(runawayGAPIndicator);
         Rule riskOn = new HedgeIndexRiskOnRule(series, hedgeIndexService);

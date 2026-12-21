@@ -52,6 +52,8 @@ public class YieldCurveSpreadStrategy implements IIndicatorValue {
             @Override
             public int getUnstableBars() { return 0; }
         };
+        indicatorValues.clear();
+        setIndicatorValues(spread, "yieldSpread");
 
         // Risk-off (SELL): spread < −0.5 (deep inversion)
         Rule exitRule = new UnderIndicatorRule(spread, DoubleNum.valueOf(-0.5));

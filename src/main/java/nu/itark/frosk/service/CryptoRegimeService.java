@@ -68,14 +68,17 @@ public class CryptoRegimeService {
 
     /** True when BTC closed above its SMA on the most recent day at or before {@code at}. */
     public boolean isRiskOn(ZonedDateTime at) {
-        if (riskOnCache == null) {
+        // Local reference: clearCache() may null the field between the check and the lookup
+        NavigableMap<Long, Boolean> cache = riskOnCache;
+        if (cache == null) {
             synchronized (this) {
                 if (riskOnCache == null) {
                     buildCache();
                 }
+                cache = riskOnCache;
             }
         }
-        Map.Entry<Long, Boolean> entry = riskOnCache.floorEntry(startOfDayKey(at));
+        Map.Entry<Long, Boolean> entry = cache.floorEntry(startOfDayKey(at));
         // No data at all → fail closed (no entries) rather than risk-on
         return entry != null && entry.getValue();
     }
@@ -88,14 +91,16 @@ public class CryptoRegimeService {
      * momentum direction).
      */
     public CryptoMarketRegime getRegime(ZonedDateTime at) {
-        if (regimeCache == null) {
+        NavigableMap<Long, CryptoMarketRegime> cache = regimeCache;
+        if (cache == null) {
             synchronized (this) {
                 if (regimeCache == null) {
                     buildCache();
                 }
+                cache = regimeCache;
             }
         }
-        Map.Entry<Long, CryptoMarketRegime> entry = regimeCache.floorEntry(startOfDayKey(at));
+        Map.Entry<Long, CryptoMarketRegime> entry = cache.floorEntry(startOfDayKey(at));
         return entry != null ? entry.getValue() : CryptoMarketRegime.RANGING;
     }
 

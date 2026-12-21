@@ -1,5 +1,7 @@
 package nu.itark.frosk.strategies.hedge;
 
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.ROCIndicator;
 import lombok.RequiredArgsConstructor;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import nu.itark.frosk.service.BarSeriesService;
@@ -29,6 +31,9 @@ public class CrudeOilStrategy implements IIndicatorValue {
      */
     public Strategy buildStrategy() {
         final BarSeries barSeries = barSeriesService.getDataSet(securityName, false, false);
+        indicatorValues.clear();
+        // The 5-bar change behind the risk-on/risk-off indicators below, positive when the price rises.
+        setIndicatorValues(new ROCIndicator(new ClosePriceIndicator(barSeries), 5), "roc5");
         CrudeOilRiskOnIndicator crudeOilRiskOnIndicator = new CrudeOilRiskOnIndicator(barSeries);
         Rule onRule = new BooleanIndicatorRule(crudeOilRiskOnIndicator);
         CrudeOilRiskOffIndicator crudeOilRiskOffIndicator = new CrudeOilRiskOffIndicator(barSeries);

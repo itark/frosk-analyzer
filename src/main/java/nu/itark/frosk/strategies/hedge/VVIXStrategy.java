@@ -47,6 +47,8 @@ public class VVIXStrategy implements IIndicatorValue {
 
         // ROC(5) positive => rising
         ROCIndicator roc = new ROCIndicator(close, rocPeriod);
+        indicatorValues.clear();
+        setIndicatorValues(roc, "roc" + rocPeriod);
 
         Num threshold = vvixSeries.numOf(vvixThreshold);
         Num zero = vvixSeries.numOf(0);

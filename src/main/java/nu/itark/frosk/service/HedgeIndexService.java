@@ -313,7 +313,7 @@ public class HedgeIndexService {
             HedgeIndex hedgeIndex = new HedgeIndex();
             hedgeIndex.setDate(trade.getDate());
             hedgeIndex.setCategory("Yield Curve");
-            hedgeIndex.setIndicator("^TNX");
+            hedgeIndex.setIndicator("^TNX-CURVE"); // distinct from TreasuryYieldStrategy's "^TNX" — see CHANGELOG 2026-12-21
             hedgeIndex.setRuleDesc("10Y - 13W spread < -50 bps (deep inversion)");
             hedgeIndex.setRisk(trade.getType().equals(Trade.TradeType.SELL.toString()) ? Boolean.TRUE : Boolean.FALSE);
             hedgeIndex.setPrice(trade.getPrice());
@@ -345,6 +345,21 @@ public class HedgeIndexService {
     }
 
     /**
+     * The indicator keys the 13 {@code convertTo...HedgeIndexes} methods in this class
+     * currently emit. {@link #buildCache()} only counts indicators in this set, so a
+     * stale/orphaned row left at {@code risk=TRUE} by a retired or renamed signal (e.g.
+     * an earlier iteration of a strategy, still sitting in the {@code hedge_index}
+     * table under its old ticker key) can never inflate the score above what the
+     * current signal set can structurally produce. Added 2026-12-21 after the score
+     * was observed reading 25 — nearly double the ~13-indicator ceiling — for 5
+     * consecutive days.
+     */
+    private static final Set<String> ACTIVE_INDICATORS = Set.of(
+            "^VIX", "^VVIX", "CL=F", "GC=F", "^GSPC", "EURUSD=X", "JPY=X",
+            "AUDUSD=X", "DX-Y.NYB", "^V2TX", "^STOXX50E", "^TNX", "^TNX-CURVE"
+    );
+
+    /**
      * HedgeIndex rows are state-change <em>events</em> (one per hedge strategy
      * trade: BUY = indicator back to risk-on, SELL = indicator flipped to
      * risk-off), not daily snapshots. The score for any given day is therefore
@@ -361,6 +376,9 @@ public class HedgeIndexService {
         for (HedgeIndex hi : all) {
             if (hi.getDate() == null) {
                 continue;
+            }
+            if (!ACTIVE_INDICATORS.contains(hi.getIndicator())) {
+                continue; // stale/orphaned indicator key — not one of the current signals
             }
             stateByIndicator.put(hi.getIndicator(), hi.getRisk());
             cache.put(startOfDayKey(hi.getDate().toInstant()), scoreOf(stateByIndicator));

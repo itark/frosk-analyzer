@@ -1,5 +1,6 @@
 package nu.itark.frosk.strategies;
 
+import nu.itark.frosk.strategies.indicators.RelativeVolumeIndicator;
 import nu.itark.frosk.model.StrategyIndicatorValue;
 import nu.itark.frosk.service.HedgeIndexService;
 import nu.itark.frosk.strategies.indicators.HighestValueIndicator;
@@ -14,6 +15,7 @@ import org.ta4j.core.indicators.SMAIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.PreviousValueIndicator;
 import org.ta4j.core.indicators.helpers.VolumeIndicator;
 import org.ta4j.core.indicators.helpers.TransformIndicator;
 import org.ta4j.core.num.Num;
@@ -58,20 +60,25 @@ public class DailyBreakoutStrategy extends AbstractStrategy implements IIndicato
         SMAIndicator sma200 = new SMAIndicator(closePrice, 200);
         setIndicatorValues(sma200, "sma200");
 
-        // 20-day high of high prices (breakout reference)
-        HighestValueIndicator high20d = new HighestValueIndicator(highPrice, 20);
+        // High of the 20 days BEFORE this bar (breakout reference). With the bar's own high
+        // included, its close can never be above the level and the strategy never buys.
+        PreviousValueIndicator high20d = new PreviousValueIndicator(new HighestValueIndicator(highPrice, 20));
 
         // Breakout threshold: close must exceed 20-day high by at least 0.5%
         TransformIndicator breakoutThreshold = TransformIndicator.multiply(high20d, 1.005);
+        setIndicatorValues(breakoutThreshold, "breakoutLimit");
+        setHedgeScoreValues(series, hedgeIndexService);
+        setIndicatorValues(new RelativeVolumeIndicator(series, 20), "relVolume");
 
         // Volume: current bar vs 1.5× 20-bar moving average
         VolumeIndicator volume = new VolumeIndicator(series);
         SMAIndicator smaVolume20 = new SMAIndicator(volume, 20);
         TransformIndicator volThreshold = TransformIndicator.multiply(smaVolume20, 1.5);
 
-        // Stop-loss level: lowest low of prior 5 bars
-        org.ta4j.core.indicators.helpers.LowestValueIndicator stopLevel =
-                new org.ta4j.core.indicators.helpers.LowestValueIndicator(lowPrice, 5);
+        // Stop-loss level: lowest low of the 5 bars before this one, for the same reason
+        PreviousValueIndicator stopLevel = new PreviousValueIndicator(
+                new org.ta4j.core.indicators.helpers.LowestValueIndicator(lowPrice, 5));
+        setIndicatorValues(stopLevel, "stopLevel");
 
         // Entry: uptrend AND breakout above 20-day high by >= 0.5% AND elevated volume
         // HedgeIndex tiered gate: score 0-3 → full, score 4-7 → allowed (sizing in portfolio), score 8+ → blocked

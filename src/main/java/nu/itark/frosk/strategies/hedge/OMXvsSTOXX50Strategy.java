@@ -68,6 +68,8 @@ public class OMXvsSTOXX50Strategy implements IIndicatorValue {
             @Override
             public int getUnstableBars() { return 30; }
         };
+        indicatorValues.clear();
+        setIndicatorValues(spread, "omxSpread");
 
         // Risk-off (SELL): STOXX50 outperforms OMX by > 3pp (0.03 in decimal)
         Rule exitRule = new OverIndicatorRule(spread, 0.03);
