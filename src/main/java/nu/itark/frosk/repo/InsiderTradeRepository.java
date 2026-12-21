@@ -13,4 +13,6 @@ public interface InsiderTradeRepository extends JpaRepository<InsiderTrade, Long
     boolean existsByExternalId(String externalId);
 
     List<InsiderTrade> findByTransactionTypeAndTransactionDateAfter(String transactionType, Date date);
+
+    List<InsiderTrade> findByTransactionTypeAndPublicationDateBetweenOrderByPublicationDate(String transactionType, Date from, Date to);
 }

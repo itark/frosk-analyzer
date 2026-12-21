@@ -12,6 +12,30 @@ A Spring Boot application implementing a hedge fund-style, layered trading frame
 
 Two Swedish stock portfolio strategies (Månadsportföljen, Dagstrategin), both gated by HedgeIndex. See `docs/strategies/README.md` for the full inventory.
 
+## Architecture at a glance (read first — do not forget the GUI)
+
+```
+Browser ──> frosk-dashboard  (React 18 + MUI, CRA, :3000; separate repo ~/itark/git/frosk-dashboard)
+                 │  fetch()  baseApi / cryptoBaseApi / krakenFuturesBaseApi  (src/config.js, host = page host)
+                 ├──> frosk-analyzer equity          :8080  (this repo, profile `equity`, OMX/Yahoo)  <- the OMX pages ALWAYS use this
+                 ├──> frosk-analyzer crypto          :8081  (profile `crypto`, Coinbase)
+                 └──> frosk-analyzer kraken-futures  :8082  (profile `kraken-futures`, on hold)
+Python helpers: frosk-prophet-service :8001, frosk-garch-service :8000, LSTM filter :8090
+```
+
+- **The real GUI is `frosk-dashboard` (:3000), not `src/main/resources/static/`.** The static pages here are a legacy
+  stand-in; do NOT add UI there. A new button/page goes in `frosk-dashboard/src/views/...` (OMX pages: `views/omx/`,
+  routes in `routes/MainRoutes.js`, menu in `menu-items/other.js`). The backend only exposes REST for it.
+- A new REST endpoint is only half the feature: also wire it into the dashboard, and say where in the dashboard it is.
+  Backend changes need a rebuild + restart of the affected instance (`restart-all.command` restarts everything).
+- When describing where something is in the GUI, name the dashboard page and menu item (e.g. OMX "1 · Datakvalitet"
+  at `/omx-data`), not a localhost:8080 URL. Chat/cloud sessions may only be able to reach :8080 and the
+  dashboard repo only if it is mounted — check, and say so, rather than assuming.
+
+- **Logs:** each backend writes `logs/app-<port>.log` (app-8080.log equity, app-8081.log crypto, app-8082.log kraken)
+  via an absolute path in `application.properties`, however it was started; `restart-all.command` also writes
+  `logs/<profile>.log` (Maven output). Read the newest one yourself (check mtimes) instead of asking the user to paste it.
+
 ## Build, Run, Test
 
 ```bash
@@ -84,7 +108,7 @@ The strategy class must:
 - **HedgeIndex cache**: call `HedgeIndexService.warmCache()` before bulk strategy runs; the cache clears automatically after `update()`. Use `risk(ZonedDateTime)` for boolean checks and `getScore(ZonedDateTime)` for tiered decisions.
 - **Same-day idempotency** is enforced in `StrategyExecutor.execute()` (skips if `lastRunDate == today`) and in `PortfolioService.build()`. Override with `frosk.strategy.force.rerun=true` and `frosk.portfolio.force.rebuild=true` (both default `false` in main, `true` in test).
 - **Strategies excluded from batch all-strategies runs** (they run via dedicated code paths): all hedge/FX/index strategies, both Dagstrategin strategies, and `OMXS30SwingStrategy`. Configured via `frosk.strategies.exclude`.
-- **New REST endpoints**: only add when there's a concrete consumer (frontend or external integration). Results are queryable directly via `/h2-console`.
+- **New REST endpoints**: only add when there's a concrete consumer (a frosk-dashboard view or external integration). Results are queryable directly via `/h2-console`.
 - **Adding a HedgeIndex indicator** is a two-step operation: (1) add the ticker to `YAHOO-INDEX-World indexes.csv`, (2) add the scoring rule to `HedgeIndexService`. See `docs/strategies/hedgeindex.md`.
 - **All external market data** flows through `YahooFinanceDirectClient` (direct calls to Yahoo's public v8/v10 endpoints — no API key, no cost, no quota). Any new Yahoo data source must be added there. See `docs/operations.md`.
 - **Crypto intraday research strategies** (`CryptoTimeOfDay`, `CryptoEmaAdxTrend`, `CryptoBollingerSqueeze`, `CryptoBtcEthStatArb`, `CryptoVolRegimeMomentum`, `CryptoNightReversion`, `CryptoMomentumSpillover`, `CryptoEnsemble`) are from `docs/research/crypto-15m-intraday-strategies.md`. They run ON by default but in PAPER mode to accumulate forward data — **none is validated; do not read their paper P&L as an edge** before a walk-forward / pre-registered test. The Kraken-dependent brainstorm items (funding regime, basis arbitrage, selling volatility) are parked — the `kraken-futures` profile is on hold indefinitely.
@@ -94,7 +118,7 @@ The strategy class must:
 
 ```
 src/main/resources/codes/              CSV files registering securities by dataset
-src/main/resources/static/             Frontend pages (CDN React, no build tooling)
+src/main/resources/static/             Legacy static pages only — the real GUI is the separate frosk-dashboard repo (:3000)
 src/main/resources/application.properties
 src/test/resources/application-test.properties
 ```

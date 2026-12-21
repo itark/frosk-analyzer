@@ -209,7 +209,7 @@ public class YahooFinanceDirectClient {
     // ── Module: statistics ──────────────────────────────────────────────
 
     public StatisticsBody getModuleStatistics(String symbol) throws JsonProcessingException {
-        String json = fetchQuoteSummaryModule(symbol, "defaultKeyStatistics,financialData");
+        String json = fetchQuoteSummaryModule(symbol, "defaultKeyStatistics,financialData,summaryDetail");
         if (json == null) return null;
         try {
             JsonNode module = extractQuoteSummaryResult(json);
@@ -222,6 +222,11 @@ public class YahooFinanceDirectClient {
             JsonNode d2e = module.path("financialData").path("debtToEquity");
             if (body != null && !d2e.isMissingNode() && !d2e.isNull()) {
                 body.setDebtToEquity(objectMapper.convertValue(d2e, Object.class));
+            }
+            // trailingPE is reported in summaryDetail, not in defaultKeyStatistics.
+            JsonNode pe = module.path("summaryDetail").path("trailingPE");
+            if (body != null && (pe.isNumber() || pe.has("raw"))) {
+                body.setTrailingPE(objectMapper.convertValue(pe, Object.class));
             }
             return body;
         } catch (Exception e) {
@@ -412,6 +417,69 @@ public class YahooFinanceDirectClient {
         } catch (Exception e) {
             log.warn("YahooFinanceDirectClient: quoteSummary failed for {} module {}: {}",
                     symbol, modules, e.getMessage());
+            return null;
+        }
+    }
+
+    // ── OMX research: adjusted daily history and fundamentals ───────────
+
+    /** Daily bars from a date until today, including the dividend-adjusted close. Empty on any failure. */
+    public List<nu.itark.frosk.omx.OmxMath.Bar> getDailyHistory(String symbol, java.time.LocalDate from) {
+        java.time.ZoneId zone = java.time.ZoneId.of("Europe/Stockholm");
+        long period1 = from.atStartOfDay(zone).toEpochSecond();
+        long period2 = Instant.now().getEpochSecond();
+        try {
+            // range=max would return monthly bars, so the period is always explicit.
+            JsonNode result = objectMapper.readTree(webClient().get()
+                    .uri("/v8/finance/chart/{symbol}?interval=1d&period1={p1}&period2={p2}&events=div,split",
+                            symbol, period1, period2)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .block()).path("chart").path("result").path(0);
+            JsonNode time = result.path("timestamp");
+            JsonNode quote = result.path("indicators").path("quote").path(0);
+            JsonNode adjusted = result.path("indicators").path("adjclose").path(0).path("adjclose");
+            Map<java.time.LocalDate, nu.itark.frosk.omx.OmxMath.Bar> bars = new TreeMap<>();
+            java.time.ZonedDateTime now = java.time.ZonedDateTime.now(zone);
+            for (int i = 0; i < time.size(); i++) {
+                JsonNode o = quote.path("open").path(i);
+                JsonNode c = quote.path("close").path(i);
+                if (!o.isNumber() || !c.isNumber() || c.asDouble() <= 0) continue;
+                java.time.LocalDate date = Instant.ofEpochSecond(time.path(i).asLong()).atZone(zone).toLocalDate();
+                // Today's bar is not final until well after the close.
+                if (date.equals(now.toLocalDate()) && now.getHour() < 18) continue;
+                double high = quote.path("high").path(i).asDouble(o.asDouble());
+                double low = quote.path("low").path(i).asDouble(o.asDouble());
+                bars.put(date, new nu.itark.frosk.omx.OmxMath.Bar(date, o.asDouble(), high, low, c.asDouble(),
+                        adjusted.path(i).asDouble(c.asDouble()), quote.path("volume").path(i).asLong(0)));
+            }
+            return new ArrayList<>(bars.values());
+        } catch (Exception e) {
+            log.warn("YahooFinanceDirectClient: daily history failed for {}: {}", symbol, e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    /** The parsed result object of a quoteSummary call, or null. */
+    public JsonNode getQuoteSummary(String symbol, String modules) {
+        String json = fetchQuoteSummaryModule(symbol, modules);
+        return json == null ? null : extractQuoteSummaryResult(json);
+    }
+
+    /** Reported figures over time from the fundamentals-timeseries endpoint, or null. */
+    public JsonNode getFundamentalsTimeseries(String symbol, String types) {
+        long now = Instant.now().getEpochSecond();
+        try {
+            String json = webClient().get()
+                    .uri("/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}?symbol={symbol}&type={types}"
+                                    + "&period1={p1}&period2={p2}",
+                            symbol, symbol, types, now - 3L * 365 * 24 * 3600, now)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .block();
+            return json == null ? null : objectMapper.readTree(json);
+        } catch (Exception e) {
+            log.warn("YahooFinanceDirectClient: timeseries failed for {}: {}", symbol, e.getMessage());
             return null;
         }
     }
