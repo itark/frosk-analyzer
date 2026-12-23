@@ -13,6 +13,7 @@ import nu.itark.frosk.model.SecurityPrice;
 import nu.itark.frosk.model.TradingAccount;
 import nu.itark.frosk.repo.SecurityPriceRepository;
 import nu.itark.frosk.repo.SecurityRepository;
+import nu.itark.frosk.util.PriceGuard;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -60,6 +61,10 @@ public class BarSeriesService  {
 	@Value("${frosk.strategy.buy.amount:true}")
 	private boolean isBuyAmount;
 
+	/** A close that moves more than this many times in one day is a data error, see {@link PriceGuard}. */
+	@Value("${frosk.price.max.daily.ratio:4.0}")
+	private double maxDailyPriceRatio = PriceGuard.DEFAULT_MAX_RATIO;
+
 	@Autowired
 	SecurityPriceRepository securityPriceRepository;	
 	
@@ -96,8 +101,7 @@ public class BarSeriesService  {
 		for (Security security : securityList) {
 			BarSeries series = new BaseBarSeriesBuilder().withName(String.valueOf(security.getId())).withNumTypeOf(DoubleNum.class).build();
 			List<SecurityPrice> prices = pricesBySecurityId.getOrDefault(security.getId(), Collections.emptyList());
-			prices.stream()
-				.filter(row -> row.getClose() != null && row.getClose().compareTo(BigDecimal.ZERO) > 0)
+			trustedPrices(security, prices)
 				.forEach(row -> {
 					ZonedDateTime dateTime = ZonedDateTime.ofInstant(row.getTimestamp().toInstant(), ZoneId.systemDefault());
 					series.addBar(dateTime, row.getOpen(), row.getHigh(), row.getLow(), row.getClose(), row.getVolume());
@@ -150,8 +154,7 @@ public class BarSeriesService  {
 		//log.info("Database call...on security_id={}, security_name={}", security.getId(), security.getName());
 		List<SecurityPrice> securityPrices =securityPriceRepository.findBySecurityIdOrderByTimestamp(security_id);
 		//log.info("Database call ready.");
-		securityPrices.stream()
-			.filter(row -> row.getClose() != null && row.getClose().compareTo(BigDecimal.ZERO) > 0)
+		trustedPrices(security, securityPrices)
 			.forEach(row -> {
 				ZonedDateTime dateTime = ZonedDateTime.ofInstant(row.getTimestamp().toInstant(), ZoneId.systemDefault());
 				series.addBar(dateTime, row.getOpen(), row.getHigh(), row.getLow(), row.getClose(), row.getVolume());
@@ -161,6 +164,25 @@ public class BarSeriesService  {
 		
 	}	
 	
+
+	/**
+	 * Rows with a usable close. For Swedish stocks, also only those after the last impossible price jump, so that no
+	 * strategy or screen computes on two price bases at once.
+	 */
+	private List<SecurityPrice> trustedPrices(Security security, List<SecurityPrice> prices) {
+		List<SecurityPrice> usable = prices.stream()
+				.filter(row -> row.getClose() != null && row.getClose().compareTo(BigDecimal.ZERO) > 0)
+				.collect(Collectors.toList());
+		if (security == null || security.getName() == null || !security.getName().endsWith(".ST")) {
+			return usable;
+		}
+		List<SecurityPrice> trusted = PriceGuard.sinceLastBreak(usable, row -> row.getClose().doubleValue(), maxDailyPriceRatio);
+		if (trusted.size() < usable.size()) {
+			log.warn("Price break in {} on {}: {} earlier bars ignored", security.getName(),
+					trusted.get(0).getTimestamp(), usable.size() - trusted.size());
+		}
+		return trusted;
+	}
 
 	/**
 	 * Return TimesSeries bases on productId in Coinbase.

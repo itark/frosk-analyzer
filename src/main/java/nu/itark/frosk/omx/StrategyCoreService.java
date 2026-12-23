@@ -2,9 +2,14 @@ package nu.itark.frosk.omx;
 
 import lombok.extern.slf4j.Slf4j;
 import nu.itark.frosk.model.FeaturedStrategy;
+import nu.itark.frosk.model.Security;
+import nu.itark.frosk.model.SecurityPrice;
 import nu.itark.frosk.model.StrategyTrade;
 import nu.itark.frosk.repo.FeaturedStrategyRepository;
+import nu.itark.frosk.repo.SecurityPriceRepository;
+import nu.itark.frosk.repo.SecurityRepository;
 import nu.itark.frosk.repo.StrategyTradeRepository;
+import nu.itark.frosk.util.PriceGuard;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -20,7 +25,8 @@ import java.util.*;
  * window. The benchmark is measured on dividend-adjusted closes from the day before entry to the day before exit,
  * which approximates open-to-open. The trades are the strategies' stored backtests, so the numbers are in-sample
  * and on the optimistic side. A strategy is flagged for pausing when its trades over the last 12 months trail the
- * benchmark on average, with at least {@link #MIN_TRADES} trades.
+ * benchmark on average, with at least {@link #MIN_TRADES} trades. Trades held across an impossible price jump
+ * ({@link PriceGuard}) are left out and counted: one of them can otherwise decide a strategy's whole average.
  */
 @Service
 @Slf4j
@@ -42,6 +48,13 @@ public class StrategyCoreService {
     private FeaturedStrategyRepository featuredStrategyRepository;
     @Autowired
     private StrategyTradeRepository strategyTradeRepository;
+    @Autowired
+    private SecurityRepository securityRepository;
+    @Autowired
+    private SecurityPriceRepository securityPriceRepository;
+
+    @Value("${frosk.price.max.daily.ratio:4.0}")
+    private double maxDailyPriceRatio = PriceGuard.DEFAULT_MAX_RATIO;
 
     /** The core you actually hold; must be a symbol in omx_daily_bar (adjusted closes). */
     @Value("${omx.core.benchmark:" + OmxDataService.BENCHMARK + "}")
@@ -54,7 +67,8 @@ public class StrategyCoreService {
     }
 
     public record Report(String benchmark, LocalDate benchmarkFrom, LocalDate benchmarkTo, double courtagePercent,
-                         List<Row> strategies, int tradesWithoutBenchmark) {
+                         List<Row> strategies, int tradesWithoutBenchmark,
+                         int tradesWithPriceBreak) {
     }
 
     private record Trade(LocalDate buy, LocalDate sell, double net, double excess) {
@@ -63,12 +77,13 @@ public class StrategyCoreService {
     public Report compare(double courtagePercent) {
         NavigableMap<LocalDate, Double> bench = store.adjustedCloses(benchmark);
         if (bench.isEmpty()) {
-            return new Report(benchmark, null, null, courtagePercent, List.of(), 0);
+            return new Report(benchmark, null, null, courtagePercent, List.of(), 0, 0);
         }
         double roundTrip = 2 * courtagePercent;
         LocalDate cut = LocalDate.now(STOCKHOLM).minusYears(1);
         List<Row> rows = new ArrayList<>();
-        int missing = 0;
+        int missing = 0, broken = 0;
+        Map<String, NavigableSet<LocalDate>> breaks = new HashMap<>();
         for (String name : STRATEGIES) {
             List<Trade> trades = new ArrayList<>();
             for (FeaturedStrategy fs : featuredStrategyRepository.findByName(name)) {
@@ -81,8 +96,12 @@ public class StrategyCoreService {
                     if ("BUY".equals(t.getType())) {
                         open = t;
                     } else if ("SELL".equals(t.getType()) && open != null) {
-                        Trade tr = toTrade(open, t, bench, roundTrip);
-                        if (tr == null) missing++; else trades.add(tr);
+                        if (spansBreak(open, t, breaks.computeIfAbsent(fs.getSecurityName(), this::priceBreaks))) {
+                            broken++;
+                        } else {
+                            Trade tr = toTrade(open, t, bench, roundTrip);
+                            if (tr == null) missing++; else trades.add(tr);
+                        }
                         open = null;
                     }
                 }
@@ -95,8 +114,29 @@ public class StrategyCoreService {
         }
         rows.sort(Comparator.comparingDouble((Row r) -> r.last12m().trades() >= MIN_TRADES ? r.last12m().meanExcess() : -1e9)
                 .reversed());
-        log.info("Strategy vs core ({}): {} strategies, {} trades without benchmark data", benchmark, rows.size(), missing);
-        return new Report(benchmark, bench.firstKey(), bench.lastKey(), courtagePercent, rows, missing);
+        log.info("Strategy vs core ({}): {} strategies, {} trades without benchmark data, {} left out for price breaks",
+                benchmark, rows.size(), missing, broken);
+        return new Report(benchmark, bench.firstKey(), bench.lastKey(), courtagePercent, rows, missing, broken);
+    }
+
+    /** Days on which the stored close jumped impossibly far from the previous one. */
+    private NavigableSet<LocalDate> priceBreaks(String symbol) {
+        NavigableSet<LocalDate> out = new TreeSet<>();
+        Security security = securityRepository.findByName(symbol);
+        if (security == null) return out;
+        double previous = 0;
+        for (SecurityPrice p : securityPriceRepository.findBySecurityIdOrderByTimestamp(security.getId())) {
+            if (p.getClose() == null || p.getClose().signum() <= 0) continue;
+            double close = p.getClose().doubleValue();
+            if (PriceGuard.isBreak(previous, close, maxDailyPriceRatio)) out.add(day(p.getTimestamp()));
+            previous = close;
+        }
+        return out;
+    }
+
+    /** Both fills are at the open, so a break on the entry or the exit day also counts. */
+    static boolean spansBreak(StrategyTrade buy, StrategyTrade sell, NavigableSet<LocalDate> breaks) {
+        return !breaks.subSet(day(buy.getDate()), true, day(sell.getDate()), true).isEmpty();
     }
 
     private static Trade toTrade(StrategyTrade buy, StrategyTrade sell, NavigableMap<LocalDate, Double> bench,
