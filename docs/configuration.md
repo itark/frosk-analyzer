@@ -39,6 +39,8 @@
 | `frosk.portfolio.force.rebuild` | true = bypass same-day idempotency check in `PortfolioService.build()`, always rebuild (default: false; test: true) |
 | **Strategy run control** | |
 | `frosk.strategy.force.rerun` | true = bypass same-day idempotency check in `StrategyExecutor`, always re-run (default: false; test: true) |
+| **Price quality** | |
+| `frosk.price.max.daily.ratio` | A Swedish stock whose close moves more than this many times in one day (4.0, up or down) has a price break. `BarSeriesService` then uses only the bars after the last break, and `/omx/strategies-vs-core` leaves out trades held across one |
 | **Intraday (Tier 0)** | |
 | `frosk.intraday.hedge.max.score` | HedgeIndex entry gate for all three intraday strategies (9 — only strong risk-off blocks; a gate at 7 stopped all trading in defensive weeks) |
 | `intraday.datasets` | Datasets whose securities are synced for 15m intraday bars (OMX30) |

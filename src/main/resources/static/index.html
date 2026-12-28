@@ -211,7 +211,7 @@
             <h2>{isCrypto ? 'Crypto Portfolio' : 'Portfolio'}</h2>
             <span style={{fontSize:11,color:'#546e7a'}}>
               {portfolio.snapshotDate} &middot; {portfolio.openPositionCount} positions &middot;
-              Avg PnL: <span className={pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}>{pnl != null ? (pnl * 100).toFixed(2) + '%' : '-'}</span>
+              Avg PnL: <span className={pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}>{pnl != null ? Number(pnl).toFixed(2) + '%' : '-'}</span>
             </span>
           </div>
           <div className="panel-body" style={{ maxHeight: 340, overflowY: 'auto' }}>
@@ -228,7 +228,7 @@
                         <td>{p.entryDate || '-'}</td>
                         <td>{p.entryPrice != null ? Number(p.entryPrice).toFixed(2) : '-'}</td>
                         <td>{p.latestPrice != null ? Number(p.latestPrice).toFixed(2) : '-'}</td>
-                        <td className={pnlPct >= 0 ? 'pnl-pos' : 'pnl-neg'}>{pnlPct != null ? (pnlPct * 100).toFixed(2) + '%' : '-'}</td>
+                        <td className={pnlPct >= 0 ? 'pnl-pos' : 'pnl-neg'}>{pnlPct != null ? Number(pnlPct).toFixed(2) + '%' : '-'}</td>
                         <td>{p.sqn != null ? Number(p.sqn).toFixed(2) : '-'}</td>
                       </tr>
                     );
