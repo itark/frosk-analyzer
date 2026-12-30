@@ -10,7 +10,6 @@ import nu.itark.frosk.repo.DataSetRepository;
 import nu.itark.frosk.repo.RecommendationTrendRepository;
 import nu.itark.frosk.repo.SecurityPriceRepository;
 import nu.itark.frosk.repo.SecurityRepository;
-import org.apache.commons.lang3.time.DateUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,6 +22,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -40,6 +43,10 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class YAHOODataManager {
+    private static final ZoneId STOCKHOLM = ZoneId.of("Europe/Stockholm");
+    /** Stockholm closes 17:30 and Yahoo is about 15 minutes behind. */
+    private static final LocalTime FINAL_CLOSE_AVAILABLE = LocalTime.of(17, 45);
+
     @Value("${frosk.download.years}")
     public int years;
 
@@ -84,7 +91,7 @@ public class YAHOODataManager {
             throw new RuntimeException(e);
         }
 
-        log.info("Adding:{} days", spList.size());
+        log.info("Saving:{} days", spList.size());
         spList.forEach((sp) -> {
             try {
                 saveSingle(sp);
@@ -147,7 +154,7 @@ public class YAHOODataManager {
             throw new RuntimeException(e);
         }
 
-        log.info("Adding:{} days", spList.size());
+        log.info("Saving:{} days", spList.size());
         spList.forEach((sp) -> {
             try {
                 saveSingle(sp);
@@ -161,82 +168,51 @@ public class YAHOODataManager {
 
     private List<SecurityPrice> getDataSet(Iterable<Security> securities) throws IOException {
         log.info("getDataSet(Iterable<Security> securities)");
-        List<SecurityPrice> securityPrices = new ArrayList<>();
-        final Map<Long, Collection<StockHistoryDTO.StockData>> stockQuotes = getStocks(securities);
-        log.info("Added stockdata for {} stocks", stockQuotes.keySet().size());
+        List<SecurityPrice> toSave = new ArrayList<>();
+        ZonedDateTime now = ZonedDateTime.now(STOCKHOLM);
 
-        if (stockQuotes != null) {
-            stockQuotes.forEach((sec_id, quote) -> {
-                quote.forEach(row -> {
-                    if (row.getClose() <= 0.0) {
-                        log.warn("YAHOODataManager: skipping zero/negative close for sec_id={} date={}", sec_id, row.getDate());
-                        return;
-                    }
-                    Date date;
-                    try {
-                        date = formatter.parse(row.getDate());
-                    } catch (ParseException e) {
-                        throw new RuntimeException(e);
-                    }
-                    SecurityPrice securityPrice = new SecurityPrice(sec_id, date, BigDecimal.valueOf(row.getOpen()), BigDecimal.valueOf(row.getHigh()), BigDecimal.valueOf(row.getLow()),
-                            BigDecimal.valueOf(row.getClose()), row.getVolume());
-                    securityPrices.add(securityPrice);
-                });
-            });
+        for (Security security : securities) {
+            SecurityPrice topSp = securityPriceRepository.findTopBySecurityIdOrderByTimestampDesc(security.getId());
+            LocalDate lastDate = topSp == null ? null : PriceSyncPlan.day(topSp.getTimestamp());
+            log.info("security={}, found lastDate={}", security.getName(), lastDate);
+            // Before the close a second fetch today only gives another unfinished bar. After it, today's bar is
+            // fetched again so the final close replaces whatever an earlier run stored.
+            if (now.toLocalDate().equals(lastDate) && now.toLocalTime().isBefore(FINAL_CLOSE_AVAILABLE)) {
+                log.info("Today, no action.");
+                continue;
+            }
+
+            try {
+                Map<String, StockHistoryDTO.StockData> history = yahooFinanceClient.getHistory(security.getName(), YahooFinanceDirectClient.Interval.ONE_DAY);
+                if (history != null && !history.isEmpty()) {
+                    PriceSyncPlan plan = PriceSyncPlan.of(
+                            securityPriceRepository.findBySecurityIdOrderByTimestamp(security.getId()),
+                            toPrices(security.getId(), history.values()),
+                            now.toLocalDate().minusYears(years));
+                    log.info("Adding:{} stockdata for :{} (filled gaps={}, corrected={}, gaps skipped on price basis={})",
+                            plan.added.size(), security.getName(), plan.filled.size(), plan.corrected.size(), plan.skippedGaps);
+                    toSave.addAll(plan.toSave());
+                }
+            } catch (Exception e) {
+                log.error("Could not sync prices for {}", security.getName(), e);
+            }
+            sleepBetweenFetches();
         }
-        return securityPrices;
+        return toSave;
     }
 
-    private Map<Long, Collection<StockHistoryDTO.StockData>> getStocks(Iterable<Security> securities) {
-        log.info("getStocks(Iterable<Security> securities");
-        Map<Long, Collection<StockHistoryDTO.StockData>> stocks = new HashMap<>();
-
-        securities.forEach((security) -> {
-            Calendar from = Calendar.getInstance(TimeZone.getDefault());
-            boolean isToday = false;
-            Date toDay = new Date();
-            SecurityPrice topSp = securityPriceRepository.findTopBySecurityIdOrderByTimestampDesc(security.getId());
-            if (topSp != null) {
-                Date lastDate = topSp.getTimestamp();
-                log.info("security=" + security.getName() + ", found lastDate=" + lastDate);
-                if (DateUtils.isSameDay(lastDate, toDay)) {
-                    log.info("isToday ::lastDate=" + lastDate.toString() + ", toDay=" + toDay.toString());
-                    isToday = true;
-                } else if (DateUtils.isSameDay(lastDate, DateUtils.addDays(toDay, -1))) {
-                    log.info("last is yeasterday");
-                    from.setTime(lastDate);
-                    from.add(Calendar.DATE, 1);
-                } else {
-                    from.setTime(lastDate);
-                    from.add(Calendar.DATE, 1);
-                    log.info("Not today, from set to:" + from.getTime().toString());
-                }
-            } else {
-                from.add(Calendar.YEAR, -years);
+    private List<SecurityPrice> toPrices(long securityId, Collection<StockHistoryDTO.StockData> rows) throws ParseException {
+        List<SecurityPrice> prices = new ArrayList<>();
+        for (StockHistoryDTO.StockData row : rows) {
+            if (row.getClose() <= 0.0) {
+                log.warn("YAHOODataManager: skipping zero/negative close for sec_id={} date={}", securityId, row.getDate());
+                continue;
             }
-
-            if (!isToday) {
-                log.info("Retrieving history for " + security.getName() + " from " + from.getTime());
-                try {
-                    final Map<String, StockHistoryDTO.StockData> history = yahooFinanceClient.getHistory(security.getName(), YahooFinanceDirectClient.Interval.ONE_DAY);
-                    if (Objects.nonNull(history)) {
-                        Map<String, StockHistoryDTO.StockData> filterFromHistory = filterFromHistory(from, history);
-                        log.info("Adding:{} stockdata for :{}", filterFromHistory.values().size(), security.getName());
-                        stocks.put(security.getId(), filterFromHistory.values());
-                    }
-                } catch (Exception e) {
-                    log.error("ERROR:", e);
-                    // throw e;
-                }
-                sleepBetweenFetches();
-
-            } else {
-                log.info("Today, no action.");
-            }
-        });
-
-        return stocks;
-
+            prices.add(new SecurityPrice(securityId, formatter.parse(row.getDate()), BigDecimal.valueOf(row.getOpen()),
+                    BigDecimal.valueOf(row.getHigh()), BigDecimal.valueOf(row.getLow()),
+                    BigDecimal.valueOf(row.getClose()), row.getVolume()));
+        }
+        return prices;
     }
 
     /**
@@ -255,20 +231,6 @@ public class YAHOODataManager {
             Thread.currentThread().interrupt();
         }
     }
-
-    private Map<String, StockHistoryDTO.StockData> filterFromHistory(Calendar from, Map<String, StockHistoryDTO.StockData> history) {
-        return history.entrySet().stream()
-                .filter(entry -> {
-                    try {
-                        Date date = formatter.parse(entry.getValue().getDate());
-                        return date.after(from.getTime());
-                    } catch (ParseException e) {
-                        throw new RuntimeException("Invalid date format: " + entry.getValue().getDate(), e);
-                    }
-                })
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-    }
-
 
     /** Full sweep over every active security. Used by the install path, not by the scheduler. */
     public void updateSecurityMetaData() {

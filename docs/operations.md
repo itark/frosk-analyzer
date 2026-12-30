@@ -42,7 +42,16 @@ Index tickers (`^` prefix) and futures (`=F` suffix) are skipped by `updateSecur
 The v8/v10 endpoints are unofficial and free, but not unlimited — Yahoo can throttle or IP-block on excessive request rates. The data layer stays polite via:
 - A `User-Agent: Mozilla/5.0` header (avoids occasional 401 rejections)
 - Crumb/cookie acquisition with a crumb-refresh retry on 401 (`fetchQuoteSummaryModule`)
-- A configurable delay between consecutive ticker fetches, `yahoo.fetch.delay.ms` (default 300ms, set to 0 to disable). Applied in **both** the full-universe daily/weekly loop (`YAHOODataManager.getStocks()`, ~900 tickers, Tier-2) and the Tier-0 intraday loop (`IntradayDataService`).
+- A configurable delay between consecutive ticker fetches, `yahoo.fetch.delay.ms` (default 300ms, set to 0 to disable). Applied in **both** the full-universe daily/weekly loop (`YAHOODataManager.getDataSet()`, ~900 tickers, Tier-2) and the Tier-0 intraday loop (`IntradayDataService`).
+
+### What a Price Sync Writes
+
+The chart endpoint returns ten years of daily bars on every call. `PriceSyncPlan` compares them with the stored rows and:
+- adds every bar after the last stored day;
+- corrects the last stored bar, since an earlier run may have saved it while the market was open. Today's bar is fetched again only after 17:45 Stockholm time;
+- fills in days missing between stored days, except where stored and fetched closes on either side differ by more than 20% (a split: the feed is adjusted, the stored rows are not). The log line `Adding:… stockdata for …` shows the counts.
+
+Older stored bars are not corrected, only the last one.
 
 ### Sync Schedule
 
