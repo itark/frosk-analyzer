@@ -104,7 +104,7 @@ The strategy class must:
 
 - **Two-process architecture**: equity (port 8080) and crypto (port 8081) run as separate Spring Boot processes from the same JAR, using `application-equity.properties` and `application-crypto.properties` respectively. Each process has its own H2 database file. The frosk-dashboard toggle switch changes which backend base URL is used (`config.baseApi` vs `config.cryptoBaseApi` in `config.js`).
 - **Swedish tickers** use the `.ST` suffix (e.g. `VOLV-B.ST`, `ERIC-B.ST`). The OMXS30 index is `^OMX`.
-- **`Security.active`** is auto-set to `enterpriseValue > 500_000_000` via `@PreUpdate`. `BarSeriesService.getDataSet(Database)` filters to `active=true`, so small caps are excluded by default.
+- **`Security.active`** is auto-set to `enterpriseValue > 500_000_000` via `@PreUpdate`; a missing or zero enterprise value leaves it unchanged. `BarSeriesService.getDataSet(Database)` filters to `active=true`, so small caps are excluded by default.
 - **HedgeIndex cache**: call `HedgeIndexService.warmCache()` before bulk strategy runs; the cache clears automatically after `update()`. Use `risk(ZonedDateTime)` for boolean checks and `getScore(ZonedDateTime)` for tiered decisions.
 - **Same-day idempotency** is enforced in `StrategyExecutor.execute()` (skips if `lastRunDate == today`) and in `PortfolioService.build()`. Override with `frosk.strategy.force.rerun=true` and `frosk.portfolio.force.rebuild=true` (both default `false` in main, `true` in test).
 - **Strategies excluded from batch all-strategies runs** (they run via dedicated code paths): all hedge/FX/index strategies, both Dagstrategin strategies, and `OMXS30SwingStrategy`. Configured via `frosk.strategies.exclude`.

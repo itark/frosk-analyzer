@@ -78,13 +78,22 @@ public class Security {
 	 * Crypto venues (COINBASE spot, KRAKEN perpetual futures) have no enterprise
 	 * value — every tradeable pair/contract is a valid instrument, so keep the
 	 * {@code active} flag as set by the venue initializer.
+	 *
+	 * <p>A missing or zero enterprise value means "not known" (index, FX, futures, or a failed
+	 * fetch) and leaves the flag as it is. Until 2026-12-30 it deactivated the security, which
+	 * removed large companies such as INDU-A.ST on a single failed metadata fetch.
 	 */
 	@PreUpdate
 	private void syncActiveWithEnterpriseValue() {
 		if (!"COINBASE".equals(this.database) && !"KRAKEN".equals(this.database)) {
-			// null enterpriseValue → index/FX/futures/unknown → treat as inactive
-			this.active = this.enterpriseValue != null && this.enterpriseValue > 500_000_000;
+			if (hasEnterpriseValue()) {
+				this.active = this.enterpriseValue > 500_000_000;
+			}
 		}
+	}
+
+	public boolean hasEnterpriseValue() {
+		return this.enterpriseValue != null && this.enterpriseValue != 0;
 	}
 
     @ManyToMany(fetch = FetchType.EAGER, mappedBy = "securities")

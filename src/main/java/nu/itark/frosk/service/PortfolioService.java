@@ -74,7 +74,7 @@ public class PortfolioService {
     private static final String TYPE_DAILY = "DAILY";
     private static final String TYPE_INTRADAY = "INTRADAY";
 
-    private static final List<String> DAILY_STRATEGIES = List.of(
+    public static final List<String> DAILY_STRATEGIES = List.of(
             "ShortTermMomentumLongTermStrengthStrategy",
             "HighLanderStrategy",
             "SwedishLongTermMomentumStrategy",

@@ -2,14 +2,17 @@ package nu.itark.frosk.dataset;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.extern.slf4j.Slf4j;
+import nu.itark.frosk.model.FeaturedStrategy;
 import nu.itark.frosk.model.RecommendationTrend;
 import nu.itark.frosk.model.Security;
 import nu.itark.frosk.model.SecurityPrice;
 import nu.itark.frosk.rapidapi.yhfinance.model.*;
 import nu.itark.frosk.repo.DataSetRepository;
+import nu.itark.frosk.repo.FeaturedStrategyRepository;
 import nu.itark.frosk.repo.RecommendationTrendRepository;
 import nu.itark.frosk.repo.SecurityPriceRepository;
 import nu.itark.frosk.repo.SecurityRepository;
+import nu.itark.frosk.service.PortfolioService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,6 +49,8 @@ public class YAHOODataManager {
     private static final ZoneId STOCKHOLM = ZoneId.of("Europe/Stockholm");
     /** Stockholm closes 17:30 and Yahoo is about 15 minutes behind. */
     private static final LocalTime FINAL_CLOSE_AVAILABLE = LocalTime.of(17, 45);
+    /** How recent an inactive stock's last price must be for a full metadata sweep to check it again. */
+    private static final int RECENTLY_DROPPED_DAYS = 180;
 
     @Value("${frosk.download.years}")
     public int years;
@@ -64,6 +69,9 @@ public class YAHOODataManager {
 
     @Autowired
     DataSetRepository dataSetRepository;
+
+    @Autowired
+    FeaturedStrategyRepository featuredStrategyRepository;
 
     @Autowired
     RecommendationTrendRepository recommendationTrendRepository;
@@ -126,12 +134,35 @@ public class YAHOODataManager {
         dataSet.getSecurities().forEach(security -> syncronize(security.getName()));
     }
 
+    /**
+     * Sync prices for all active Swedish stocks, and for inactive ones a portfolio strategy still holds.
+     * Without the latter, an open position in a deactivated stock keeps an old price as its latest.
+     */
     public void syncronizeActiveSwedish() {
-        List<Security> swedishStocks = securityRepository.findByDatabaseAndActive("YAHOO", true).stream()
-                .filter(sec -> sec.getName() != null && sec.getName().endsWith(".ST"))
+        List<String> names = securityRepository.findByDatabaseAndActive("YAHOO", true).stream()
+                .map(Security::getName)
+                .filter(YAHOODataManager::isSwedish)
                 .collect(Collectors.toList());
-        log.info("syncronizeActiveSwedish: {} securities", swedishStocks.size());
-        swedishStocks.forEach(sec -> syncronize(sec.getName()));
+        List<String> held = heldButInactive();
+        log.info("syncronizeActiveSwedish: {} securities, plus {} inactive with an open position {}",
+                names.size(), held.size(), held);
+        names.addAll(held);
+        names.forEach(this::syncronize);
+    }
+
+    private List<String> heldButInactive() {
+        Set<String> held = featuredStrategyRepository.findByOpen(true).stream()
+                .filter(fs -> PortfolioService.DAILY_STRATEGIES.contains(fs.getName()))
+                .map(FeaturedStrategy::getSecurityName)
+                .collect(Collectors.toSet());
+        return securityRepository.findByDatabaseAndActive("YAHOO", false).stream()
+                .map(Security::getName)
+                .filter(name -> isSwedish(name) && held.contains(name))
+                .collect(Collectors.toList());
+    }
+
+    private static boolean isSwedish(String name) {
+        return name != null && name.endsWith(".ST");
     }
 
     /**
@@ -251,7 +282,8 @@ public class YAHOODataManager {
      * a missed or repeated day costs nothing and needs no recovery logic.
      */
     public void updateSecurityMetaData(int sliceCount, int sliceIndex) {
-        Iterable<Security> securities = securityRepository.findByDatabaseAndActive(Database.YAHOO.toString(), true);
+        List<Security> securities = new ArrayList<>(securityRepository.findByDatabaseAndActive(Database.YAHOO.toString(), true));
+        securities.addAll(inactiveToRecheck(sliceCount > 1));
         int done = 0, skipped = 0;
         for (Security security : securities) {
             if (security.getName().contains("^") || security.getName().contains("=")) continue;
@@ -266,6 +298,26 @@ public class YAHOODataManager {
                 sliceIndex, sliceCount, done, skipped);
     }
 
+    /**
+     * Inactive Swedish stocks to fetch again, so that a stock can rejoin the universe. The daily slices cover all of
+     * them. A full sweep, which runs at startup, takes only those likely dropped by a failed fetch: no known
+     * enterprise value, but prices until recently.
+     */
+    private List<Security> inactiveToRecheck(boolean all) {
+        LocalDate recent = LocalDate.now(STOCKHOLM).minusDays(RECENTLY_DROPPED_DAYS);
+        List<Security> out = securityRepository.findByDatabaseAndActive(Database.YAHOO.toString(), false).stream()
+                .filter(s -> isSwedish(s.getName()))
+                .filter(s -> all || (!s.hasEnterpriseValue() && hasPriceSince(s, recent)))
+                .collect(Collectors.toList());
+        log.info("updateSecurityMetaData: {} inactive securities eligible for a new check", out.size());
+        return out;
+    }
+
+    private boolean hasPriceSince(Security security, LocalDate date) {
+        SecurityPrice last = securityPriceRepository.findTopBySecurityIdOrderByTimestampDesc(security.getId());
+        return last != null && !PriceSyncPlan.day(last.getTimestamp()).isBefore(date);
+    }
+
     public void updateSecurityMetaData(Security security) {
         updateWithMetaData(security);
     }
@@ -276,6 +328,7 @@ public class YAHOODataManager {
      * @param security
      */
     void updateWithMetaData(Security security) {
+        boolean wasActive = security.isActive();
         // One polite pause per MODULE, not per security: this method makes four
         // separate Yahoo calls, so sleeping once per security would still fire them
         // in bursts of four. Until 2026-08 this path had no delay at all — the price
@@ -292,7 +345,12 @@ public class YAHOODataManager {
         setSectorData(security);
         sleepBetweenFetches();
 
-        securityRepository.save(security);
+        Security saved = securityRepository.save(security);
+        if (!wasActive && saved.isActive()) {
+            // Prices stopped when it was deactivated. Catch up before any strategy runs on it.
+            log.info("{} is active again, syncing its prices", saved.getName());
+            syncronize(saved.getName());
+        }
     }
 
     private void setStatisticsData(Security security) {
@@ -346,7 +404,7 @@ public class YAHOODataManager {
                 if (moduleStatistics.getEnterpriseValue() != null) {
                     FinancialValue enterpriseValue = moduleStatistics.getEnterpriseValue();
                     enterpriseValueRaw  = enterpriseValue.getRaw();
-                    enterpriseValueKnown = true;
+                    enterpriseValueKnown = enterpriseValueRaw != 0;
                 }
             }
         } catch (Exception e) {

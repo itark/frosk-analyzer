@@ -21,7 +21,7 @@ Swedish daily prices use the **same two tables** as all other securities — no 
 | `enterprise_value` | `Long enterpriseValue` | Controls `active` flag |
 | `dividend_yield` | `Double dividendYield` | Computed from `lastDividendValue / price` via `updateSecurityMetaData()` |
 | `sector` | `String sector` | e.g. `"Technology"`, `"Industrials"` — populated via `updateSecurityMetaData()` |
-| `active` | `boolean active` | Auto-set: `enterpriseValue > 500_000_000` via `@PreUpdate` |
+| `active` | `boolean active` | Auto-set: `enterpriseValue > 500_000_000` via `@PreUpdate`; a missing or zero value leaves it unchanged |
 
 **`security_price` table** (`SecurityPrice.java`):
 
