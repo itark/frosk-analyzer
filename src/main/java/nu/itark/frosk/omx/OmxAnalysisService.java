@@ -2,6 +2,7 @@ package nu.itark.frosk.omx;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -25,14 +26,27 @@ public class OmxAnalysisService {
                               int entries, double costPercent) {
     }
 
+    /** {@code stop} is true when the stop rule in docs/research/FRAMAT_portfolj-v1.md is met. */
     public record PerformanceReport(OmxMath.Performance total, List<StrategyRow> strategies,
-                                    double courtagePercent, int slots, String benchmark) {
+                                    double courtagePercent, int slots, String benchmark,
+                                    LocalDate from, double excessReturn, boolean stop) {
     }
 
-    public PerformanceReport performance(double courtagePercent, int slots) {
+    /** First snapshot to count when the caller gives no date: the first one built with the locked rules. */
+    @Value("${omx.performance.from:2026-12-30}")
+    private String performanceFrom;
+
+    /** Percentage points behind the benchmark, and percent below its own peak, at which the portfolio is paused. */
+    @Value("${omx.performance.stop.behind:10}")
+    private double stopBehind;
+    @Value("${omx.performance.stop.drawdown:15}")
+    private double stopDrawdown;
+
+    public PerformanceReport performance(double courtagePercent, int slots, LocalDate requestedFrom) {
+        LocalDate from = requestedFrom != null ? requestedFrom : LocalDate.parse(performanceFrom);
         NavigableMap<LocalDate, Set<String>> all = new TreeMap<>();
         Map<String, NavigableMap<LocalDate, Set<String>>> byStrategy = new TreeMap<>();
-        List<OmxStore.Holding> holdings = store.holdings();
+        List<OmxStore.Holding> holdings = store.holdings().stream().filter(h -> !h.date().isBefore(from)).toList();
         // A later snapshot on the same day replaces the earlier one. Rows come in time order.
         Map<LocalDate, Long> lastOfDay = new HashMap<>();
         for (OmxStore.Holding h : holdings) lastOfDay.put(h.date(), h.snapshotId());
@@ -62,7 +76,12 @@ public class OmxAnalysisService {
             rows.add(new StrategyRow(name, p.portfolioReturn(), p.portfolioReturn() - p.benchmarkReturn(),
                     p.entries(), p.costPercent()));
         });
-        return new PerformanceReport(total, rows, courtagePercent, slots, OmxDataService.BENCHMARK);
+        return new PerformanceReport(total, rows, courtagePercent, slots, OmxDataService.BENCHMARK, from,
+                total.portfolioReturn() - total.benchmarkReturn(), shouldStop(total, stopBehind, stopDrawdown));
+    }
+
+    static boolean shouldStop(OmxMath.Performance p, double behind, double drawdown) {
+        return p.portfolioReturn() - p.benchmarkReturn() <= -behind || p.portfolioDrawdown() <= -drawdown;
     }
 
     /** Names the held symbols that lack prices on days when the benchmark traded. */

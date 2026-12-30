@@ -1,10 +1,12 @@
 package nu.itark.frosk.omx;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.Map;
 
 /** Endpoints behind the OMX pages in frosk-dashboard. */
@@ -62,11 +64,14 @@ public class OmxController {
                 : reply(HttpStatus.CONFLICT, "Ett annat jobb körs redan.");
     }
 
+    /** From the start of the locked rules, or from another day with {@code from=2026-05-21}. */
     @GetMapping("/performance")
     public OmxAnalysisService.PerformanceReport performance(
             @RequestParam(value = "courtage", defaultValue = "0.1") double courtage,
-            @RequestParam(value = "slots", defaultValue = "10") int slots) {
-        return analysis.performance(courtage, slots);
+            @RequestParam(value = "slots", defaultValue = "10") int slots,
+            @RequestParam(value = "from", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from) {
+        return analysis.performance(courtage, slots, from);
     }
 
     /** Every daily strategy's trades against the core benchmark; courtage in percent per side. */

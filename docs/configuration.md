@@ -36,6 +36,8 @@
 | `frosk.portfolio.min.sqn` | Min SQN (on percent returns after fees) for a new position in the daily portfolio (0.0) |
 | `frosk.portfolio.min.trades` | Closed trades in the stock needed to judge a new position (2) |
 | `frosk.portfolio.use.strategy.record` | With fewer trades: true = use the strategy's trades over all stocks, false = leave the position out (false) |
+| `omx.performance.from` | First daily snapshot counted in `/omx/performance` (2026-12-30, when the locked rules started). Override per request with `from=` |
+| `omx.performance.stop.behind` / `.stop.drawdown` | Stop flag: percentage points behind the benchmark (10) or percent below peak (15) |
 | `frosk.portfolio.other.topN` | Max combined non-SLMS positions, ranked by SQN (12, was 10) |
 | `frosk.portfolio.force.rebuild` | true = bypass same-day idempotency check in `PortfolioService.build()`, always rebuild (default: false; test: true) |
 | **Strategy run control** | |
