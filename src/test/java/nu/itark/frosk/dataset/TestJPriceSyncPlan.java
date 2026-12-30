@@ -44,6 +44,24 @@ public class TestJPriceSyncPlan {
     }
 
     @Test
+    public void olderUnfinishedBarsAreCorrected() {
+        PriceSyncPlan plan = PriceSyncPlan.of(
+                List.of(bar(4, 100, 500), bar(7, 101, 3), bar(9, 103, 500)),
+                List.of(bar(4, 100, 500), bar(7, 97, 480), bar(9, 103, 500)), FIRST);
+        assertEquals(List.of(7), days(plan.corrected));
+        assertEquals(480L, plan.corrected.get(0).getVolume());
+    }
+
+    @Test
+    public void olderBarsOnAnotherPriceBasisAreLeftAlone() {
+        // 2:1 split on the 9th
+        SecurityPrice before = bar(7, 101, 3);
+        PriceSyncPlan plan = PriceSyncPlan.of(List.of(before, bar(9, 51, 5)), List.of(bar(7, 50.5, 6), bar(9, 51, 5)), FIRST);
+        assertTrue(plan.toSave().isEmpty());
+        assertEquals(3L, before.getVolume());
+    }
+
+    @Test
     public void everyOtherDayGapsAreFilled() {
         PriceSyncPlan plan = PriceSyncPlan.of(
                 List.of(bar(14, 100, 1), bar(16, 102, 1), bar(18, 104, 1)),

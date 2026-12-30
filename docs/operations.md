@@ -48,10 +48,8 @@ The v8/v10 endpoints are unofficial and free, but not unlimited — Yahoo can th
 
 The chart endpoint returns ten years of daily bars on every call. `PriceSyncPlan` compares them with the stored rows and:
 - adds every bar after the last stored day;
-- corrects the last stored bar, since an earlier run may have saved it while the market was open. Today's bar is fetched again only after 17:45 Stockholm time;
+- corrects stored bars that differ from the feed, since an earlier run may have saved them while the market was open. Older bars more than 20% off are left alone (see the split note below). Today's bar is fetched again only after 17:45 Stockholm time;
 - fills in days missing between stored days, except where stored and fetched closes on either side differ by more than 20% (a split: the feed is adjusted, the stored rows are not). The log line `Adding:… stockdata for …` shows the counts.
-
-Older stored bars are not corrected, only the last one.
 
 ### Sync Schedule
 

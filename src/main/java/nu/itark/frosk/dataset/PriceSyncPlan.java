@@ -18,7 +18,8 @@ import java.util.TreeMap;
  *
  * <ul>
  *   <li>Bars after the last stored day are added, the day right after it included.</li>
- *   <li>The last stored bar is corrected: it may have been fetched while the market was open.</li>
+ *   <li>Stored bars that differ from the feed are corrected: they may have been fetched while the market was open.
+ *       The last one always, older ones only on the same price basis (see below).</li>
  *   <li>Days missing between stored days are filled in, but only where the feed and the stored rows on both sides
  *       share a price basis. After a split the feed is adjusted and the stored rows are not, so filling there would
  *       mix two price levels.</li>
@@ -54,14 +55,16 @@ final class PriceSyncPlan {
         }
 
         LocalDate last = have.lastKey();
-        SecurityPrice lastBar = bars.get(last);
-        if (lastBar != null && correct(have.get(last), lastBar)) {
-            plan.corrected.add(have.get(last));
-        }
         plan.added.addAll(bars.tailMap(last, false).values());
 
-        for (Map.Entry<LocalDate, SecurityPrice> bar : bars.subMap(have.firstKey(), false, last, false).entrySet()) {
-            if (have.containsKey(bar.getKey())) continue;
+        // Corrections go last: the gap check needs the closes as they were stored.
+        List<LocalDate> toCorrect = new ArrayList<>();
+        for (Map.Entry<LocalDate, SecurityPrice> bar : bars.subMap(have.firstKey(), true, last, false).entrySet()) {
+            SecurityPrice existing = have.get(bar.getKey());
+            if (existing != null) {
+                if (sameBasis(existing, bar.getValue())) toCorrect.add(bar.getKey());
+                continue;
+            }
             LocalDate before = have.lowerKey(bar.getKey());
             LocalDate after = have.higherKey(bar.getKey());
             if (sameBasis(have.get(before), bars.get(before)) && sameBasis(have.get(after), bars.get(after))) {
@@ -69,6 +72,10 @@ final class PriceSyncPlan {
             } else {
                 plan.skippedGaps++;
             }
+        }
+        if (bars.containsKey(last)) toCorrect.add(last);
+        for (LocalDate day : toCorrect) {
+            if (correct(have.get(day), bars.get(day))) plan.corrected.add(have.get(day));
         }
         return plan;
     }

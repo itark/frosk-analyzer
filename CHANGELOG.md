@@ -77,5 +77,5 @@ Found during the 2026-12-21 weekly P&L review (equity/crypto/Kraken-futures), wh
 | Item | Status | What was done |
 |---|---|---|
 | Skipped trading days | ✅ | `YAHOODataManager.filterFromHistory()` started at last stored day + 1 and then used `date.after(from)`, so the day right after the last stored one was always dropped and never fetched again. Normally Tuesdays and Thursdays went missing. The new `PriceSyncPlan` adds every bar after the last stored day. |
-| Unfinished bars kept as closes | ✅ | A bar saved during trading hours was never fetched again. The last stored bar is now corrected on the next sync, and today's bar again after 17:45. Older unfinished bars are not corrected. |
+| Unfinished bars kept as closes | ✅ | A bar saved during trading hours was never fetched again. Stored bars that differ from the feed are now corrected on the next sync, and today's bar again after 17:45. Older bars more than 20% off (a split) are left alone. |
 | Historical gaps | ✅ | Each sync also fills in days missing between stored days, but not across a split (stored and fetched closes more than 20% apart). The first sync after the restart does the backfill. |
