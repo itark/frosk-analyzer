@@ -52,6 +52,6 @@ Captures mean-reversion moves after sharp pullbacks in otherwise uptrending stoc
 
 ## Portfolio Inclusion
 
-Since the 2026-06-11 PnL overhaul, `DailyOversoldBounceStrategy` is included in `PortfolioService.DAILY_STRATEGIES`, so its open positions appear in the daily portfolio snapshot (subject to the quality gate: SQN ≥ `frosk.portfolio.min.sqn`, win rate ≥ `frosk.portfolio.min.win.rate` — note the win rate is on the **percent scale**, 40.0 = 40%). `DailyBreakoutStrategy` is not in the portfolio.
+Since the 2026-06-11 PnL overhaul, `DailyOversoldBounceStrategy` is included in `PortfolioService.DAILY_STRATEGIES`, so its open positions appear in the daily portfolio snapshot (subject to the selection rules in `docs/architecture.md`, "Portfolio System"). `DailyBreakoutStrategy` is not in the portfolio.
 
 The HedgeIndex gates use the carried-forward level semantics (`frosk.hedge.criteria.risk.threshold=7`): `HedgeIndexRiskOffRule` exits fire at score ≥ 8, and the `HedgeIndexTieredRule(7)` entry gate blocks at 8+.

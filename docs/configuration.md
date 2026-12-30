@@ -33,8 +33,9 @@
 | `frosk.swedish.longterm.hedge.exit.score` | Exit when HedgeIndex score exceeds this (9) |
 | `frosk.swedish.longterm.atr.mult` | ATR trailing-stop multiplier (3.0) |
 | **Portfolio gates** | |
-| `frosk.portfolio.min.sqn` | Min SQN for any position to appear in the daily portfolio snapshot (1.0) |
-| `frosk.portfolio.min.win.rate` | Min profitable-trades ratio for any position, in **percent scale** (40.0 = 40%) — matching how `FeaturedStrategy.profitableTradesRatio` is stored. The old 0.35 fraction value was a no-op against percent-stored values |
+| `frosk.portfolio.min.sqn` | Min SQN (on percent returns after fees) for a new position in the daily portfolio (0.0) |
+| `frosk.portfolio.min.trades` | Closed trades in the stock needed to judge a new position (2) |
+| `frosk.portfolio.use.strategy.record` | With fewer trades: true = use the strategy's trades over all stocks, false = leave the position out (false) |
 | `frosk.portfolio.other.topN` | Max combined non-SLMS positions, ranked by SQN (12, was 10) |
 | `frosk.portfolio.force.rebuild` | true = bypass same-day idempotency check in `PortfolioService.build()`, always rebuild (default: false; test: true) |
 | **Strategy run control** | |

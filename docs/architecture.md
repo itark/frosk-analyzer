@@ -46,11 +46,13 @@ HighLander (startup runner + scheduler target)
 `PortfolioService.build()` snapshots open `FeaturedStrategy` positions filtered to:
 - `ShortTermMomentumLongTermStrengthStrategy`
 - `HighLanderStrategy`
-- `SwedishLongTermMomentumStrategy` — subject to 30%-per-sector cap (`applySectorCap`), tiered HedgeIndex sizing (`computeTieredTopN`: score 0-3 → topN, 4-7 → topN/2, 8+ → 0), and topN limit (default 25, ranked by SQN)
+- `SwedishLongTermMomentumStrategy` — max 30% of the selected positions per sector, tiered HedgeIndex sizing (`tierTopN`: score 0-3 → topN, 4-7 → topN/2, 8+ → 0), and topN limit (default 25)
 
-**Portfolio quality filters (applied to ALL positions before sector cap / top-N):**
-- `passesQualityGate()` — excludes positions with SQN < `frosk.portfolio.min.sqn` (default 1.0) or win rate < `frosk.portfolio.min.win.rate` (default 0.35)
-- HighLander + ShortTermMomentum positions are additionally capped at `frosk.portfolio.other.topN` (default 10), ranked by SQN descending — prevents indefinite accumulation of stale positions
+**Selection (`PortfolioSelector`, applied to ALL positions before sector cap / top-N):**
+- A new position needs SQN ≥ `frosk.portfolio.min.sqn` (0) on at least `frosk.portfolio.min.trades` (2) closed trades. This SQN is measured on percent returns after fees and can differ from `FeaturedStrategy.sqn`, which is in kronor. There is no win-rate requirement.
+- A position in the previous daily snapshot (same strategy, stock and entry day) is not tested again and goes before new ones. It leaves when its strategy sells, or when the HedgeIndex tier lowers the caps.
+- One position per stock: the held one, otherwise the highest SQN.
+- All other strategies share `frosk.portfolio.other.topN` (12) places, ranked by SQN.
 
 Each call persists a new `Portfolio` + `PortfolioPosition` records. REST endpoints in `DataController`:
 - `POST /portfolio/build`

@@ -38,25 +38,26 @@ import java.util.stream.Stream;
 public class PortfolioService {
 
     private static final String DATE_FORMAT = "yyyy-MM-dd HH:mm";
+    private static final String SLMS = "SwedishLongTermMomentumStrategy";
     private static final double SLMS_MAX_SECTOR_RATIO = 0.30;
     private static final ZoneId STOCKHOLM = ZoneId.of("Europe/Stockholm");
 
     @Value("${frosk.swedish.longterm.topN:20}")
     private int slmsTopN;
 
-    /** Minimum SQN a position must have to appear in the portfolio. */
-    @Value("${frosk.portfolio.min.sqn:1.0}")
+    /** Minimum score a new position must have, see {@link PortfolioSelector#score}. */
+    @Value("${frosk.portfolio.min.sqn:0.0}")
     private double portfolioMinSqn;
 
-    /**
-     * Minimum profitable-trades ratio (win rate) a position must have,
-     * in percent (e.g. 40.0 = 40%) — matching how
-     * {@code FeaturedStrategy.profitableTradesRatio} is stored.
-     */
-    @Value("${frosk.portfolio.min.win.rate:40.0}")
-    private double portfolioMinWinRate;
+    /** Closed trades in a stock needed to judge a position on them. */
+    @Value("${frosk.portfolio.min.trades:2}")
+    private int portfolioMinTrades;
 
-    /** Maximum number of non-SLMS positions combined, ranked by SQN. */
+    /** With fewer trades than that: true = judge on the strategy's trades over all stocks, false = leave out. */
+    @Value("${frosk.portfolio.use.strategy.record:false}")
+    private boolean useStrategyRecord;
+
+    /** Maximum number of non-SLMS positions combined, ranked by score. */
     @Value("${frosk.portfolio.other.topN:12}")
     private int otherTopN;
 
@@ -117,52 +118,29 @@ public class PortfolioService {
         }
         log.info("Building daily portfolio snapshot...");
 
-        List<FeaturedStrategy> allOpen = featuredStrategyRepository.findByOpen(true).stream()
+        Map<Long, FeaturedStrategy> open = featuredStrategyRepository.findByOpen(true).stream()
                 .filter(fs -> DAILY_STRATEGIES.contains(fs.getName()))
-                .filter(this::passesQualityGate)
-                .collect(Collectors.toList());
-
-        // Apply 30%-per-sector cap to SwedishLongTermMomentumStrategy positions
-        List<FeaturedStrategy> slmsPositions = allOpen.stream()
-                .filter(fs -> "SwedishLongTermMomentumStrategy".equals(fs.getName()))
-                .collect(Collectors.toList());
+                .collect(Collectors.toMap(FeaturedStrategy::getId, fs -> fs));
+        Map<Long, PortfolioSelector.Candidate> candidates = candidates(open.values());
 
         // Tiered HedgeIndex sizing, applied to BOTH sleeves (2026-10-05 review,
-        // proposal #4): previously only the SLMS sleeve shrank its position COUNT
-        // as the regime got more cautious — CANSLIM/ShortTermMomentum ("other")
-        // positions are gated on HedgeIndex at entry/exit inside their own
-        // strategy rules, but the portfolio-level cap stayed flat at otherTopN
-        // regardless of score. Same bands as before: 0-3 full, 4-7 half, 8+ zero.
+        // proposal #4): 0-3 full, 4-7 half, 8+ zero.
         int hedgeScore = hedgeIndexService.getScoreForDay(ZonedDateTime.now());
         int effectiveOtherTopN = tierTopN(otherTopN, hedgeScore);
-
-        // Cap HighLander + ShortTermMomentum positions by SQN (top-N only)
-        List<FeaturedStrategy> otherPositions = allOpen.stream()
-                .filter(fs -> !"SwedishLongTermMomentumStrategy".equals(fs.getName()))
-                .sorted(Comparator.comparing(
-                        (FeaturedStrategy fs) -> fs.getSqn() != null ? fs.getSqn() : BigDecimal.ZERO,
-                        Comparator.reverseOrder()))
-                .limit(effectiveOtherTopN)
-                .collect(Collectors.toList());
-        List<FeaturedStrategy> cappedSlms = applySectorCap(slmsPositions, SLMS_MAX_SECTOR_RATIO);
-
-        // Tiered HedgeIndex sizing for SLMS: score 0-3 → topN, score 4-7 → topN/2, score 8+ → 0
         int effectiveTopN = tierTopN(slmsTopN, hedgeScore);
 
-        // Limit SwedishLongTermMomentumStrategy positions to effectiveTopN, ranked by SQN descending
-        List<FeaturedStrategy> topNSlms = cappedSlms.stream()
-                .sorted(Comparator.comparing(
-                        (FeaturedStrategy fs) -> fs.getSqn() != null ? fs.getSqn() : BigDecimal.ZERO,
-                        Comparator.reverseOrder()))
-                .limit(effectiveTopN)
-                .collect(Collectors.toList());
-
-        List<FeaturedStrategy> openStrategies = Stream.concat(otherPositions.stream(), topNSlms.stream())
-                .collect(Collectors.toList());
-        log.info("Portfolio: {} positions total (quality gate: sqn>={}, winRate>={}; other cap: {} [base={}]; " +
-                        "SLMS after sector cap: {}, after tieredTopN={} [effectiveCap={}, base={}]; hedgeScore={})",
-                openStrategies.size(), portfolioMinSqn, portfolioMinWinRate, effectiveOtherTopN, otherTopN,
-                cappedSlms.size(), topNSlms.size(), effectiveTopN, slmsTopN, hedgeScore);
+        List<PortfolioSelector.Candidate> admitted = PortfolioSelector.admitted(candidates.values(), portfolioMinSqn);
+        List<PortfolioSelector.Candidate> unique = PortfolioSelector.onePerSecurity(admitted);
+        Map<Boolean, List<PortfolioSelector.Candidate>> sleeves = unique.stream()
+                .collect(Collectors.partitioningBy(c -> SLMS.equals(c.strategy())));
+        List<PortfolioSelector.Candidate> selected = Stream.concat(
+                PortfolioSelector.top(sleeves.get(false), effectiveOtherTopN).stream(),
+                PortfolioSelector.topWithSectorCap(sleeves.get(true), effectiveTopN, SLMS_MAX_SECTOR_RATIO).stream())
+                .toList();
+        log.info("Portfolio: {} positions from {} open ({} admitted at score>={}, {} stocks; caps: SLMS {}, other {}; " +
+                        "held since last snapshot: {}; hedgeScore={})",
+                selected.size(), open.size(), admitted.size(), portfolioMinSqn, unique.size(), effectiveTopN,
+                effectiveOtherTopN, selected.stream().filter(PortfolioSelector.Candidate::held).count(), hedgeScore);
 
         Portfolio portfolio = new Portfolio();
         portfolio.setSnapshotDate(new Date());
@@ -171,9 +149,11 @@ public class PortfolioService {
         List<PortfolioPosition> positions = new ArrayList<>();
         List<BigDecimal> pnlValues = new ArrayList<>();
 
-        for (FeaturedStrategy fs : openStrategies) {
-            PortfolioPosition pos = buildPosition(fs, portfolio);
+        for (PortfolioSelector.Candidate c : selected) {
+            PortfolioPosition pos = buildPosition(open.get(c.id()), portfolio);
             if (pos != null) {
+                pos.setSqn(c.score() == PortfolioSelector.UNKNOWN ? BigDecimal.ZERO
+                        : BigDecimal.valueOf(c.score()).setScale(4, RoundingMode.HALF_UP));
                 positions.add(pos);
                 if (pos.getUnrealizedPnlPercent() != null) {
                     pnlValues.add(pos.getUnrealizedPnlPercent());
@@ -416,48 +396,55 @@ public class PortfolioService {
         }
     }
 
-    /**
-     * Minimum quality gate applied to every position before it enters the portfolio.
-     * Requires SQN >= frosk.portfolio.min.sqn (default 1.0)
-     * and profitable trades ratio >= frosk.portfolio.min.win.rate in percent
-     * (default 40.0 = 40%). Positions with no track record (null SQN or win
-     * rate) are excluded.
-     */
-    private boolean passesQualityGate(FeaturedStrategy fs) {
-        if (fs.getSqn() == null || fs.getSqn().doubleValue() < portfolioMinSqn) {
-            log.debug("Quality gate excluded {} ({}) — SQN={}", fs.getSecurityName(), fs.getName(), fs.getSqn());
-            return false;
+    /** Open positions with their score, sector and whether the last daily snapshot already held them. */
+    private Map<Long, PortfolioSelector.Candidate> candidates(Collection<FeaturedStrategy> open) {
+        Map<Long, List<Double>> byPosition = new HashMap<>();
+        Map<String, List<Double>> byStrategy = new HashMap<>();
+        for (ClosedReturn t : strategyTradeRepository.findClosedReturns(DAILY_STRATEGIES)) {
+            double net = t.getPnl().doubleValue() - transactionFeeService.resolveFeeFraction(t.getStrategyName()) * 200;
+            byPosition.computeIfAbsent(t.getFeaturedStrategyId(), k -> new ArrayList<>()).add(net);
+            byStrategy.computeIfAbsent(t.getStrategyName(), k -> new ArrayList<>()).add(net);
         }
-        if (fs.getProfitableTradesRatio() == null || fs.getProfitableTradesRatio().doubleValue() < portfolioMinWinRate) {
-            log.debug("Quality gate excluded {} ({}) — winRate={}", fs.getSecurityName(), fs.getName(), fs.getProfitableTradesRatio());
-            return false;
+        Map<Long, LocalDate> heldEntries = heldEntries();
+
+        Map<Long, PortfolioSelector.Candidate> out = new LinkedHashMap<>();
+        for (FeaturedStrategy fs : open) {
+            LocalDate heldEntry = heldEntries.get(fs.getId());
+            out.put(fs.getId(), new PortfolioSelector.Candidate(fs.getId(), fs.getName(), fs.getSecurityName(),
+                    sector(fs.getSecurityName()),
+                    PortfolioSelector.score(byPosition.getOrDefault(fs.getId(), List.of()),
+                            useStrategyRecord ? byStrategy.getOrDefault(fs.getName(), List.of()) : null,
+                            portfolioMinTrades),
+                    heldEntry != null && heldEntry.equals(openEntry(fs))));
         }
-        return true;
+        return out;
     }
 
-    private List<FeaturedStrategy> applySectorCap(List<FeaturedStrategy> positions, double maxSectorRatio) {
-        if (positions.isEmpty()) return positions;
-        int maxPerSector = Math.max(1, (int) Math.ceil(positions.size() * maxSectorRatio));
+    /** Entry day per FeaturedStrategy id in the latest daily snapshot. */
+    private Map<Long, LocalDate> heldEntries() {
+        Map<Long, LocalDate> out = new HashMap<>();
+        portfolioRepository.findTopByPortfolioTypeOrderBySnapshotDateDesc(TYPE_DAILY).ifPresent(last ->
+                portfolioPositionRepository.findByPortfolioId(last.getId()).stream()
+                        .filter(p -> p.getFeaturedStrategyId() != null && p.getEntryDate() != null)
+                        .forEach(p -> out.put(p.getFeaturedStrategyId(), day(p.getEntryDate()))));
+        return out;
+    }
 
-        Map<String, List<FeaturedStrategy>> bySector = positions.stream()
-                .collect(Collectors.groupingBy(fs -> {
-                    nu.itark.frosk.model.Security sec = securityRepository.findByName(fs.getSecurityName());
-                    return (sec != null && sec.getSector() != null && !sec.getSector().isBlank())
-                            ? sec.getSector() : "Unknown";
-                }));
+    /** Entry day of the open position: the latest trade. A new entry in the same stock is a new position. */
+    private LocalDate openEntry(FeaturedStrategy fs) {
+        return strategyTradeRepository.findByFeaturedStrategyId(fs.getId()).stream()
+                .max(Comparator.comparing(StrategyTrade::getDate))
+                .map(t -> day(t.getDate()))
+                .orElse(null);
+    }
 
-        List<FeaturedStrategy> result = new ArrayList<>();
-        bySector.forEach((sector, sectorPositions) -> {
-            sectorPositions.stream()
-                    .sorted(Comparator.comparing(
-                            fs -> fs.getSqn() != null ? fs.getSqn() : BigDecimal.ZERO,
-                            Comparator.reverseOrder()))
-                    .limit(maxPerSector)
-                    .forEach(result::add);
-        });
-        log.info("Sector cap applied: {} sectors, max {} per sector, {} positions kept from {}",
-                bySector.size(), maxPerSector, result.size(), positions.size());
-        return result;
+    private static LocalDate day(Date date) {
+        return new Date(date.getTime()).toInstant().atZone(STOCKHOLM).toLocalDate();
+    }
+
+    private String sector(String securityName) {
+        nu.itark.frosk.model.Security sec = securityRepository.findByName(securityName);
+        return sec != null && sec.getSector() != null && !sec.getSector().isBlank() ? sec.getSector() : "Unknown";
     }
 
     private PortfolioPosition buildPosition(FeaturedStrategy fs, Portfolio portfolio) {

@@ -44,4 +44,10 @@ public interface StrategyTradeRepository extends JpaRepository<StrategyTrade, Lo
 			"GROUP BY CAST(st.date AS DATE) " +
 			"ORDER BY trade_date", nativeQuery = true)
 	List<DailyPnlRow> findDailyPnlByStrategyName(String strategyName);
+
+	/** Gross percent return of every closed trade in the given strategies. Entry rows have no pnl. */
+	@Query("SELECT t.featuredStrategy.id AS featuredStrategyId, t.featuredStrategy.name AS strategyName, t.pnl AS pnl " +
+			"FROM StrategyTrade t " +
+			"WHERE t.pnl IS NOT NULL AND t.featuredStrategy.name IN ?1")
+	List<ClosedReturn> findClosedReturns(java.util.Collection<String> strategyNames);
 }
