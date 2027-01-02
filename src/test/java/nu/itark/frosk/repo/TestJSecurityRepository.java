@@ -6,6 +6,7 @@ import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.dataset.Database;
 import nu.itark.frosk.model.Security;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,6 +21,7 @@ public class TestJSecurityRepository extends BaseIntegrationTest {
 	@Autowired
 	SecurityRepository securityRepo;
 	
+	@Tag("live")
 	@Test
 	public final void testExist() {
 
@@ -36,11 +38,13 @@ public class TestJSecurityRepository extends BaseIntegrationTest {
 		log.info("exist="+exist);
 	}
 
+	@Tag("live")
 	@Test
 	public final void testFindByName() {
 		log.info("hello="+ ReflectionToStringBuilder.toString(securityRepo.findByName("ABB.ST")));
 	}
 
+	@Tag("live")
 	@Test
 	public final void testUpdate() {
 		String name = "AAK.ST";

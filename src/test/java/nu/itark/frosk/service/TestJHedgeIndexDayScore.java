@@ -52,13 +52,13 @@ public class TestJHedgeIndexDayScore extends BaseIntegrationTest {
             // Day 2 has no event — state carried forward
             assertEquals(base + 1, hedgeIndexService.getScore(day0.plusDays(2)));
 
-            // Day 3: VSTOXX also risk-off → +1 indicator +1 cluster bonus
+            // Day 3: VSTOXX also risk-off → one more indicator, no cluster bonus (rule removed 2026-11-13)
             saveEvent("^V2TX", day0.plusDays(3), true);
-            assertEquals(base + 3, hedgeIndexService.getScore(day0.plusDays(3)));
+            assertEquals(base + 2, hedgeIndexService.getScore(day0.plusDays(3)));
             // Intraday timestamp on day 4 floors to the day (carried state)
-            assertEquals(base + 3, hedgeIndexService.getScore(day0.plusDays(4).withHour(10).withMinute(15)));
+            assertEquals(base + 2, hedgeIndexService.getScore(day0.plusDays(4).withHour(10).withMinute(15)));
 
-            // Day 5: VIX back to risk-on → only VSTOXX remains, no cluster
+            // Day 5: VIX back to risk-on → only VSTOXX remains
             saveEvent("^VIX", day0.plusDays(5), false);
             assertEquals(base + 1, hedgeIndexService.getScore(day0.plusDays(5)));
             // Far future still carries the latest state

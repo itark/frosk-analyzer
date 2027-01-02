@@ -6,6 +6,7 @@ import nu.itark.frosk.crypto.coinbase.PaymentProxy;
 import nu.itark.frosk.crypto.coinbase.api.payments.PaymentType;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +17,7 @@ import java.util.List;
 
 @ExtendWith(SpringExtension.class)
 @Slf4j
+@Tag("live")
 public class TestJPaymentProxy extends BaseIntegrationTest {
 
 

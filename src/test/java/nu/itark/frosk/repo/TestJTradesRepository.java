@@ -4,15 +4,14 @@ import lombok.extern.slf4j.Slf4j;
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.model.StrategyTrade;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.ta4j.core.Trade;
 
 
 import java.util.List;
 
-@SpringBootTest
 @Slf4j
 public class TestJTradesRepository extends BaseIntegrationTest {
 
@@ -36,6 +35,7 @@ public class TestJTradesRepository extends BaseIntegrationTest {
 		}
 	}
 
+	@Tag("live")
 	@Test
 	public final void testProfit() {
 		Profit profit = tradesRepository.findTotalGrossProfit();

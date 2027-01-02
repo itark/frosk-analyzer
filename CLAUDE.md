@@ -69,7 +69,11 @@ Profile-specific configuration lives in:
 mvn test
 mvn test -Dtest=TestJStrategyAnalysis             # one test class
 mvn test -Dtest=TestJStrategyAnalysis#runSTLT     # one test method
+mvn test -DexcludedGroups=live                   # what GitHub Actions runs
 ```
+
+Tests that need the internet, API keys or a populated local database must be tagged `@Tag("live")`. GitHub Actions
+excludes that tag (`.github/workflows/maven.yml`); everything untagged must pass on an empty database.
 
 Integration tests extend `BaseIntegrationTest`, which bootstraps the full Spring context with `@ActiveProfiles("test")` and mocks `FroskStartupApplicationListener` to prevent startup side effects. Test DB config: `src/test/resources/application-test.properties`.
 

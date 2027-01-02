@@ -3,12 +3,14 @@ package nu.itark.frosk.coinbase.exchange.api.websocketfeed;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
 @ExtendWith(SpringExtension.class)
+@Tag("live")
 public class TestJWebsocketFeed extends BaseIntegrationTest {
 
 	WebsocketFeed websocketFeed;

@@ -9,6 +9,7 @@ import nu.itark.frosk.repo.FeaturedStrategyRepository;
 import nu.itark.frosk.repo.SecurityRepository;
 import nu.itark.frosk.repo.StrategyIndicatorValueRepository;
 import nu.itark.frosk.service.BarSeriesService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
@@ -41,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         // staying far short of the ~3-year full series this test picks.
         "frosk.strategy.persist.indicator.values.retention.days=120"
 })
+@Tag("live")
 public class TestJIndicatorValueRetentionWindow extends BaseIntegrationTest {
 
     @Autowired

@@ -28,9 +28,10 @@ jobs:
         distribution: 'temurin'
         cache: maven
 
+    # Tests tagged "live" need the internet, API keys or a populated local database,
+    # none of which exist on a GitHub runner. They still run locally with `mvn test`.
     - name: Build with Maven
-      run: mvn -B package --file pom.xml
-    - run: mvn --batch-mode --update-snapshots verify
+      run: mvn -B verify --file pom.xml -DexcludedGroups=live
     - run: mkdir staging && cp target/*.jar staging
     - uses: actions/upload-artifact@v4
       with:

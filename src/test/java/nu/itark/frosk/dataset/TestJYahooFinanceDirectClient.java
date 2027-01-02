@@ -7,6 +7,7 @@ import nu.itark.frosk.crypto.coinbase.api.products.ProductService;
 import nu.itark.frosk.rapidapi.yhfinance.model.*;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @Slf4j
+@Tag("live")
 public class TestJYahooFinanceDirectClient extends BaseIntegrationTest {
 
     @MockBean

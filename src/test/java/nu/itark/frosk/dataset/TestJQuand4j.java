@@ -1,5 +1,6 @@
 package nu.itark.frosk.dataset;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.threeten.bp.LocalDate;
 
@@ -9,6 +10,7 @@ import com.jimmoores.quandl.SortOrder;
 import com.jimmoores.quandl.TabularResult;
 import com.jimmoores.quandl.classic.ClassicQuandlSession;
 
+@Tag("live")
 public class TestJQuand4j {
 
 	@Test

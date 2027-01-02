@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import nu.itark.frosk.coinbase.exchange.api.websocketfeed.message.OrderBookMessage;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -50,6 +51,7 @@ public class TestJObservations {
 	}
 
 
+	@Tag("live")
 	@Test
 	public void testBuy() {
 		BigDecimal price = new BigDecimal(9342.34);

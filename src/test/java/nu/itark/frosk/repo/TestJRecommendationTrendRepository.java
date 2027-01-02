@@ -7,6 +7,7 @@ import nu.itark.frosk.model.RecommendationTrend;
 import nu.itark.frosk.model.Security;
 import nu.itark.frosk.model.StrategyPerformance;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Slf4j
+@Tag("live")
 public class TestJRecommendationTrendRepository extends BaseIntegrationTest {
 
     @Autowired

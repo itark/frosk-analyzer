@@ -6,6 +6,7 @@ import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.service.BarSeriesService;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,7 @@ import org.ta4j.core.backtest.BarSeriesManager;
 import org.ta4j.core.reports.*;
 
 @SpringBootTest(classes = {FroskApplication.class})
+@Tag("live")
 public class TestJReportGenerators extends BaseIntegrationTest {
 
     @Autowired

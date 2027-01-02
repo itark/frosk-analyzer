@@ -5,6 +5,7 @@ import nu.itark.frosk.FroskApplication;
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.model.*;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,6 +39,7 @@ public class TestJFeaturedStrategyRepository extends BaseIntegrationTest {
 	DataSetRepository dsRepo;
 
 	
+	@Tag("live")
 	@Test
 	public void testFindByNameAndSecurityName() {
 		log.info("count="+ featuredStrategyRepository.count());
@@ -50,6 +52,7 @@ public class TestJFeaturedStrategyRepository extends BaseIntegrationTest {
 	List<FeaturedStrategy> fsList = featuredStrategyRepository.findByNameOrderByTotalProfitDesc("RSI2Strategy");
 	}
 
+	@Tag("live")
 	@Test
 	public void testFindByNameAndDataset() {
 		List<FeaturedStrategy> returnList = new ArrayList<>();
@@ -92,6 +95,7 @@ public class TestJFeaturedStrategyRepository extends BaseIntegrationTest {
 		});
 	}
 
+	@Tag("live")
 	@Test
 	public void testFindTopBySecurityNameOrderByLatestTradeDesc() {
 		FeaturedStrategy strat = featuredStrategyRepository.findTopBySecurityNameOrderByLatestTradeDesc("BTC-EUR");

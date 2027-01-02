@@ -18,6 +18,7 @@ import nu.itark.frosk.strategies.hedge.GoldStrategy;
 import nu.itark.frosk.strategies.hedge.VIXStrategy;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,6 +42,7 @@ import java.util.stream.Collectors;
 
 @SpringBootTest
 @Slf4j
+@Tag("live")
 public class TestJStrategies extends BaseIntegrationTest {
 
 	@Autowired

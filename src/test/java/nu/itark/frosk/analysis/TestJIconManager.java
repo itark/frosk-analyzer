@@ -12,7 +12,7 @@ public class TestJIconManager {
     @Test
     public void testIconUrl() {
         String url = IconManager.getIconUrl("BTC-EUR");
-        assertEquals("https://cryptoicons.org/api/icon/btc/20",url );
+        assertEquals("https://cryptoicons.co/api/icon/btc/20",url );
     }
 
 }

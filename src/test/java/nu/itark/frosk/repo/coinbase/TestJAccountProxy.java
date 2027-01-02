@@ -6,6 +6,7 @@ import nu.itark.frosk.crypto.coinbase.AccountProxy;
 import nu.itark.frosk.crypto.coinbase.accounts.Account;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 
 @ExtendWith(SpringExtension.class)
 @Slf4j
+@Tag("live")
 public class TestJAccountProxy extends BaseIntegrationTest {
 
 

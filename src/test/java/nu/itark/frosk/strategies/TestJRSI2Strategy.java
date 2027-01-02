@@ -26,6 +26,7 @@ import nu.itark.frosk.analysis.StrategiesMap;
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.dataset.TestJYahooDataManager;
 import nu.itark.frosk.service.BarSeriesService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +47,7 @@ import java.util.logging.Logger;
  */
 
 @SpringBootTest
+@Tag("live")
 public class TestJRSI2Strategy extends BaseIntegrationTest {
 
 	Logger logger = Logger.getLogger(TestJYahooDataManager.class.getName());

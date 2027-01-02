@@ -7,14 +7,12 @@ import nu.itark.frosk.service.HedgeIndexService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-@SpringBootTest
 @Slf4j
 public class TestJHedgeIndexRepository extends BaseIntegrationTest {
 

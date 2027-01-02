@@ -15,6 +15,7 @@ import nu.itark.frosk.strategies.hedge.VIXStrategy;
 import nu.itark.frosk.util.DateTimeManager;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +25,7 @@ import java.util.Comparator;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
+@Tag("live")
 public class TestJStrategyAnalysis extends BaseIntegrationTest {
 	Logger logger = Logger.getLogger(TestJStrategyAnalysis.class.getName());
 	

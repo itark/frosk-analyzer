@@ -2,6 +2,7 @@ package nu.itark.frosk.service;
 
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.dataset.Database;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +26,7 @@ public class TestJBarSeriesService extends BaseIntegrationTest {
 	private BarSeriesService barSeriesService;
 
 	
+	@Tag("live")
 	@Test
 	public void testSecurityId() throws Exception {
 		Long sec_id = barSeriesService.getSecurityId("BTC-EUR");
@@ -32,6 +34,7 @@ public class TestJBarSeriesService extends BaseIntegrationTest {
 		
 	}	
 	
+	@Tag("live")
 	@Test
 	public void testGetDataSetCoinBase() throws Exception {
 		List<BarSeries> sec = barSeriesService.getDataSet(Database.COINBASE);
@@ -54,6 +57,7 @@ public class TestJBarSeriesService extends BaseIntegrationTest {
 	}
 
 	
+	@Tag("live")
 	@Test
 	public void testGetDataSetSecurity() throws Exception {
 		Long sec_id = barSeriesService.getSecurityId("BTC-EUR");
@@ -64,6 +68,7 @@ public class TestJBarSeriesService extends BaseIntegrationTest {
 		
 	}	
 	
+	@Tag("live")
 	@Test
 	public void testGetCandlesFromCoinbase() {
 

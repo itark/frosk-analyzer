@@ -10,6 +10,7 @@ import nu.itark.frosk.dataset.COINBASEDataManager;
 import nu.itark.frosk.model.Security;
 import nu.itark.frosk.model.SecurityPrice;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,6 +27,7 @@ import java.util.*;
 
 @Slf4j
 @SpringBootTest(classes = {FroskApplication.class})
+@Tag("live")
 public class TestJSecurityPriceRepository extends BaseIntegrationTest {
 
 	@Autowired

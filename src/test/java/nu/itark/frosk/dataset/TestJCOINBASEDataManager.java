@@ -3,6 +3,7 @@ package nu.itark.frosk.dataset;
 import lombok.extern.slf4j.Slf4j;
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.util.DateTimeManager;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import java.time.temporal.ChronoUnit;
 @ExtendWith(SpringExtension.class)
 @SpringBootTest
 @Slf4j
+@Tag("live")
 public class TestJCOINBASEDataManager extends BaseIntegrationTest {
 
     @Autowired

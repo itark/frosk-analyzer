@@ -6,6 +6,7 @@ import nu.itark.frosk.crypto.coinbase.api.marketdata.MarketDataService;
 import nu.itark.frosk.crypto.coinbase.api.products.ProductService;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Created by robevansuk on 14/02/2017.
  */
 @ExtendWith(SpringExtension.class)
+@Tag("live")
 public class MarketDataIntegrationTest extends BaseIntegrationTest {
 
     ProductService productService;

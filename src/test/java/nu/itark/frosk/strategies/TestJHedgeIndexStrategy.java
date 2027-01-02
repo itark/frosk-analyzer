@@ -5,6 +5,7 @@ import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.service.BarSeriesService;
 import nu.itark.frosk.strategies.hedge.HedgeIndexStrategy;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,6 +19,7 @@ import java.util.List;
 
 @Slf4j
 @SpringBootTest
+@Tag("live")
 public class TestJHedgeIndexStrategy  extends BaseIntegrationTest {
 
     @Autowired

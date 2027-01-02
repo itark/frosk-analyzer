@@ -5,6 +5,7 @@ import nu.itark.frosk.model.IntradayBar;
 import nu.itark.frosk.model.Security;
 import nu.itark.frosk.repo.IntradayBarRepository;
 import nu.itark.frosk.repo.SecurityRepository;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.ta4j.core.BarSeries;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <pre>mvn test -Dmaven.test.skip=false -Dtest=TestJCryptoIntradaySync -Dcrypto.intraday.products=BTC-EUR</pre>
  */
+@Tag("live")
 public class TestJCryptoIntradaySync extends BaseIntegrationTest {
 
     @Autowired

@@ -2,6 +2,7 @@ package nu.itark.frosk.dataset;
 
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import org.apache.commons.lang3.StringUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +14,7 @@ import nu.itark.frosk.repo.DataSetRepository;
 import nu.itark.frosk.repo.SecurityRepository;
 
 @SpringBootTest
+@Tag("live")
 public class TestJDataSetHelper  extends BaseIntegrationTest {
 
 	@Autowired

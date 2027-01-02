@@ -3,6 +3,7 @@ package nu.itark.frosk.analysis;
 import nu.itark.frosk.FroskApplication;
 import nu.itark.frosk.coinbase.BaseIntegrationTest;
 import nu.itark.frosk.service.BarSeriesService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,7 @@ public class TestJSecurityMetaDataManager extends BaseIntegrationTest {
     private SecurityMetaDataManager securityMetaDataManager;
 
 
+    @Tag("live")
     @Test
     public void testGetMetaData() {
         final List<SecurityDTO> metaDatas= securityMetaDataManager.getSecurityMetaData("YAHOO");
@@ -33,6 +35,7 @@ public class TestJSecurityMetaDataManager extends BaseIntegrationTest {
     }
 
 
+    @Tag("live")
     @Test
     public void testBarPercent() {
 

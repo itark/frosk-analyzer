@@ -9,6 +9,7 @@ import nu.itark.frosk.crypto.coinbase.api.marketdata.OrderItem;
 import nu.itark.frosk.crypto.coinbase.api.marketdata.Trade;
 import nu.itark.frosk.util.DateTimeManager;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(SpringExtension.class)
 @Slf4j
+@Tag("live")
 public class TestJMarketDataProxy extends BaseIntegrationTest {
 
 	static String productId = "BTC-USD";

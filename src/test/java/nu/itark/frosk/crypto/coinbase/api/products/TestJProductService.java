@@ -9,6 +9,7 @@ import nu.itark.frosk.crypto.coinbase.model.Product;
 import nu.itark.frosk.crypto.coinbase.model.Products;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 @SpringBootTest(classes = {FroskApplication.class})
+@Tag("live")
 public class TestJProductService {
 
     @Autowired
